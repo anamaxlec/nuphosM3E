@@ -88,8 +88,10 @@ internal fun ChatScrollToBottomButton(
                     pressedElevation = 1.dp,
                 ),
                 interactionSource = interaction,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                // Keep the floating task button exactly 12 dp above its cover.
+                // A channel's separate strip can grow to fit an unread count.
+                modifier = (if (reserveSpace) Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                    else Modifier.size(44.dp))
                     .graphicsLayer {
                         scaleX = pressScale
                         scaleY = pressScale
