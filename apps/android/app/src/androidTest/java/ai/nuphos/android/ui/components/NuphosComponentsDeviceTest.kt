@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.painterResource
@@ -44,6 +46,7 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -51,6 +54,32 @@ import java.io.File
 class NuphosComponentsDeviceTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun textScrollingBehindTheBarFadesBeforeItReachesTheStatusIcons() {
+        rule.setContent {
+            Column {
+                for (tint in listOf(Color.White, Color.Black)) {
+                    Box(Modifier.width(80.dp).height(120.dp)
+                        .background(if (tint == Color.White) Color.Black else Color.White)) {
+                        Box(Modifier.width(80.dp).height(90.dp).nuphosBackdropEdgeFade(tint, NuphosFadeEdge.Top))
+                    }
+                }
+            }
+        }
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val h = bitmap.height / 2
+        for (row in 0..1) {
+            fun coverage(y: Int): Int {
+                val red = android.graphics.Color.red(bitmap.getPixel(bitmap.width / 2, row * h + y * h / 120))
+                return if (row == 0) red else 255 - red
+            }
+            assertTrue("status icons", coverage(24) >= 240)
+            assertTrue("title and buttons", coverage(65) >= 220)
+            assertTrue("soft falloff", coverage(85) in 60..200)
+            assertTrue("first unobstructed row", coverage(108) < 5)
+        }
+    }
 
     @Test
     fun buttonClicksWhenEnabledAndIsAtLeastAsTallAsTheTouchTarget() {

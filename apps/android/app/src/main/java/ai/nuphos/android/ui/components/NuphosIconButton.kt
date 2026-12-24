@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -20,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
@@ -92,28 +93,26 @@ fun NuphosIconButton(
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val fg = NuphosIconButtonDefaults.contentColor(enabled)
-    Box(
-        modifier = modifier.size(NuphosIconButtonDefaults.TouchTarget),
-        contentAlignment = Alignment.Center,
+    val faceScale = NuphosIconButtonDefaults.Size / NuphosIconButtonDefaults.TouchTarget
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = IconButtonDefaults.shapes(),
+        interactionSource = source,
+        // Expose the whole target to accessibility, keeping the tonal face inset.
+        modifier = modifier
+            .size(NuphosIconButtonDefaults.TouchTarget)
+            .semantics { this.contentDescription = contentDescription }
+            .drawWithContent { scale(faceScale) { this@drawWithContent.drawContent() } },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = NuphosIconButtonDefaults.containerColor(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = NuphosIconButtonDefaults.containerColor().copy(alpha = 0.6f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = NuphosIconButtonDefaults.DisabledIconAlpha),
+        ),
     ) {
-        FilledTonalIconButton(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = IconButtonDefaults.shapes(),
-            interactionSource = source,
-            modifier = Modifier
-                .size(NuphosIconButtonDefaults.Size)
-                .semantics { this.contentDescription = contentDescription },
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = NuphosIconButtonDefaults.containerColor(),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                disabledContainerColor = NuphosIconButtonDefaults.containerColor().copy(alpha = 0.6f),
-                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = NuphosIconButtonDefaults.DisabledIconAlpha),
-            ),
-        ) {
-            Box(Modifier.size(NuphosIconButtonDefaults.IconSize), contentAlignment = Alignment.Center) {
-                content(fg)
-            }
+        Box(Modifier.size(NuphosIconButtonDefaults.IconSize / faceScale), contentAlignment = Alignment.Center) {
+            content(fg)
         }
     }
 }

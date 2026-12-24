@@ -481,7 +481,7 @@ private fun DraftDialog(draft: Draft, busy: Boolean, onChange: (Draft) -> Unit, 
                 NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = { visible = !visible }) { Text(stringResource(if (visible) R.string.vault_hide else R.string.vault_show)) }
             }
         },
-        confirmButton = { NuphosDialogButton(onClick = onSave, enabled = nameOk && draft.value.isNotEmpty() && !tooLong && !busy) { Text(stringResource(R.string.vault_save)) } },
+        confirmButton = { NuphosDialogButton(tone = ActionTone.Primary, onClick = onSave, enabled = nameOk && draft.value.isNotEmpty() && !tooLong && !busy) { Text(stringResource(R.string.vault_save)) } },
         dismissButton = { NuphosDialogButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

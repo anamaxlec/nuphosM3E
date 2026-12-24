@@ -1,6 +1,7 @@
 package ai.nuphos.android.ui.chat
 
 import ai.nuphos.android.ui.components.NuphosAlertDialog
+import ai.nuphos.android.ui.components.ActionTone
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -108,7 +109,7 @@ fun ConversationMenu(session: ChatSession, store: AgentStore, onArchived: () -> 
     }
     if (rename) NuphosAlertDialog(onDismissRequest = { if (!busy) rename = false }, title = { Text(stringResource(R.string.chat_rename_task_title)) },
         text = { TextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.chat_rename_title_label)) }, enabled = !busy, singleLine = true) },
-        confirmButton = { NuphosDialogButton(enabled = !busy && ConversationActions.validTitle(title) != null, onClick = { perform { store.rename(session, title); rename = false } }) { Text(stringResource(R.string.chat_save)) } },
+        confirmButton = { NuphosDialogButton(tone = ActionTone.Primary, enabled = !busy && ConversationActions.validTitle(title) != null, onClick = { perform { store.rename(session, title); rename = false } }) { Text(stringResource(R.string.chat_save)) } },
         dismissButton = { NuphosDialogButton(enabled = !busy, onClick = { rename = false }) { Text(stringResource(R.string.cancel)) } })
     if (archive && session.isBot) ai.nuphos.android.ui.agent.ArchiveBotDialog(store, session.sessionId) { archive = false }
     if (error != null) NuphosAlertDialog(onDismissRequest = { error = null }, title = { Text(stringResource(R.string.chat_update_task_failed)) }, text = { Text(error.orEmpty()) }, confirmButton = { NuphosDialogButton(onClick = { error = null }) { Text(stringResource(R.string.chat_ok)) } })

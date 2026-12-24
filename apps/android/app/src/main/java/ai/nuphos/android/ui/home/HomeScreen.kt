@@ -183,12 +183,8 @@ import ai.nuphos.android.ui.chat.LocalNewTaskRequest
 import ai.nuphos.android.session.HomeCreation
 import ai.nuphos.android.ui.components.NuphosAvatar
 import ai.nuphos.android.ui.components.LocalNuphosChromeInsets
-import ai.nuphos.android.ui.components.NuphosBackdropState
 import ai.nuphos.android.ui.components.NuphosFadeEdge
 import ai.nuphos.android.ui.components.nuphosBackdropEdgeFade
-import ai.nuphos.android.ui.components.nuphosBackdropGlass
-import ai.nuphos.android.ui.components.nuphosBackdropSource
-import ai.nuphos.android.ui.components.rememberNuphosBackdropState
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
@@ -685,9 +681,6 @@ internal fun HomeScreen(
     val profileLabel = stringResource(R.string.home_toolbar_account)
     // The Bots and Tasks lists sit on the surface, as on iOS.
     val canvas = if (current == HomePage.Chats || current == HomePage.Agent) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background
-    // The lists run under the top bar and the tab bar, which blur them, as iOS's navigation bar and floating tab
-    // bar do (NuphosScrollUnder.kt carries the basis).
-    val backdrop = rememberNuphosBackdropState()
     val motionScheme = MaterialTheme.motionScheme
     NuphosScaffold(
         containerColor = canvas,
@@ -699,13 +692,13 @@ internal fun HomeScreen(
                 enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.defaultSpatialSpec()) { height -> height / 4 },
                 exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { height -> height / 6 },
             ) {
-                HomeNavigationBar(current, unreadTasks, inboxCount, backdrop, canvas, ::selectPage)
+                HomeNavigationBar(current, unreadTasks, inboxCount, canvas, ::selectPage)
             }
         },
         topBar = {
             // The Inbox's question is a page of its own, with its own bar, as iOS pushes it over this one.
             if (!(current == HomePage.Inbox && inboxDetail)) CenterAlignedTopAppBar(
-                modifier = Modifier.nuphosBackdropEdgeFade(backdrop, canvas, NuphosFadeEdge.Top),
+                modifier = Modifier.nuphosBackdropEdgeFade(canvas, NuphosFadeEdge.Top),
                 // Account sits top-left as an M3E filled tonal icon button and Home has no team title.
                 // The current team is shown and switched in the Account sheet's Team section.
                 navigationIcon = {
@@ -820,7 +813,7 @@ internal fun HomeScreen(
                 .consumeWindowInsets(padding),
         ) {
         CompositionLocalProvider(LocalNuphosChromeInsets provides chrome) {
-        Column(Modifier.fillMaxSize().nuphosBackdropSource(backdrop)) {
+        Column(Modifier.fillMaxSize()) {
             if (store.selectedTeam == null && store.teamsPhase == AgentStore.Phase.Loaded && current == HomePage.Inbox) {
                 // As iOS's Inbox: its own setup page, not the shared prompt.
                 Box(Modifier.fillMaxWidth().weight(1f).padding(chrome)) {
@@ -1021,8 +1014,6 @@ internal object HomeChromeMetrics {
     const val TAB_BAR_ITEM_HEIGHT = 44
     const val TAB_BAR_SCREEN_OFFSET = 16
     const val TAB_ICON_LABEL_SPACING = 0
-    /** How much of the canvas washes over the blurred content behind the bars (`.regularMaterial` is about this opaque). */
-    const val BAR_TINT_ALPHA = 0.72f
     const val ACTION_ICON_SIZE = 16
     const val ACCOUNT_AVATAR_SIZE = 24
     const val TAB_ICON_SIZE = 23
@@ -1389,7 +1380,6 @@ private fun HomeNavigationBar(
     current: HomePage,
     unreadTasks: Int,
     inboxCount: Int,
-    backdrop: NuphosBackdropState,
     canvas: Color,
     onSelect: (HomePage) -> Unit,
 ) {
@@ -1405,9 +1395,7 @@ private fun HomeNavigationBar(
     Box(
         Modifier
             .fillMaxWidth()
-            // The full-width scroll edge fade: content scrolled under the pill is blurred and washed from
-            // the bottom edge upward, so the floating pill always sits over a clean, shadowed edge.
-            .nuphosBackdropEdgeFade(backdrop, canvas, NuphosFadeEdge.Bottom)
+            .nuphosBackdropEdgeFade(canvas, NuphosFadeEdge.Bottom)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(
                 horizontal = HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET.dp,

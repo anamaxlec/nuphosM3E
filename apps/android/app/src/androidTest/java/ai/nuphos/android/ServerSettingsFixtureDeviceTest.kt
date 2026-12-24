@@ -3,6 +3,7 @@ package ai.nuphos.android
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +13,7 @@ import ai.nuphos.android.data.TokenStore
 import ai.nuphos.android.session.AuthSession
 import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.login.LoginScreen
+import ai.nuphos.android.ui.login.ServerSettings
 import ai.nuphos.android.ui.theme.NuphosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -23,6 +25,41 @@ import org.junit.Test
 /** Isolated package and synthetic provider discovery: no real backend or login. */
 class ServerSettingsFixtureDeviceTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun lightSaveAction() = saveAction(dark = false)
+    @Test fun darkSaveAction() = saveAction(dark = true)
+
+    private fun saveAction(dark: Boolean) {
+        var saved = false
+        var dismissed = false
+        compose.setContent {
+            NuphosTheme(darkTheme = dark) {
+                ServerSettings(BackendOrigin.DEFAULT, { saved = true }, { dismissed = true })
+            }
+        }
+        val save = compose.onNodeWithText("Save")
+        val cancel = compose.onNodeWithText("Cancel")
+        fun fill(button: SemanticsNodeInteraction): Int {
+            val bitmap = button.captureToImage().asAndroidBitmap()
+            return android.graphics.Color.red(bitmap.getPixel(bitmap.width / 2, bitmap.height / 5))
+        }
+        val primary = fill(save.assertIsEnabled())
+        val secondary = fill(cancel.assertIsEnabled())
+        assertTrue("Save stands out from Cancel", if (dark) primary > secondary + 80 else primary < secondary - 80)
+        fun capture(state: String) {
+            val dir = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)
+            val theme = if (dark) "dark" else "light"
+            java.io.File(dir, "server-$theme-$state.png").outputStream().use {
+                compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        capture("ready")
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        save.assertIsNotEnabled()
+        capture("empty")
+        cancel.performClick()
+        compose.runOnIdle { assertTrue(dismissed); assertFalse(saved) }
+    }
 
     @Test fun serverChangesResetTheFormAndKeepCredentialsScoped() {
         val inst = InstrumentationRegistry.getInstrumentation()

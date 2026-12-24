@@ -2,7 +2,6 @@ package ai.nuphos.android.ui.plans
 
 import ai.nuphos.android.ui.components.ActionTone
 import ai.nuphos.android.ui.components.NuphosActionButton
-import ai.nuphos.android.ui.components.nuphosBackdropSource
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosScaffold
@@ -79,14 +78,13 @@ fun PlanDetailScreen(
     }
 
     // The plan scrolls under the translucent bar, as under iOS's navigation bar.
-    val backdrop = ai.nuphos.android.ui.components.rememberNuphosBackdropState()
     NuphosScaffold(
         topBar = {
             NuphosTopBar(
                 title = plan?.displayNumber ?: stringResource(R.string.plans_title_fallback),
                 onBack = { nav.popBackStack() },
                 backContentDescription = stringResource(R.string.plans_back),
-                backdrop = backdrop,
+                scrollUnder = true,
             ) {
                 Box {
                     NuphosIconButton(onClick = { menu = true }, contentDescription = stringResource(R.string.plans_actions)) { tint ->
@@ -119,7 +117,6 @@ fun PlanDetailScreen(
             plan != null -> Column(
                 Modifier
                     .padding(bottom = padding.calculateBottomPadding())
-                    .nuphosBackdropSource(backdrop)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 16.dp + padding.calculateTopPadding()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

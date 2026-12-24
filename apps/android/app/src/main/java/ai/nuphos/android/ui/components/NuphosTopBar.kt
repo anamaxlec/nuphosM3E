@@ -86,14 +86,14 @@ fun NuphosTopBar(
     backContentDescription: String = "",
     background: Color = NuphosTheme.colors.canvas,
     windowInsets: WindowInsets = WindowInsets.statusBars,
-    backdrop: NuphosBackdropState? = null,
+    scrollUnder: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     NuphosTopBar(
         modifier = modifier,
         background = background,
         windowInsets = windowInsets,
-        backdrop = backdrop,
+        scrollUnder = scrollUnder,
         navigation = { if (onBack != null) NuphosBackButton(onClick = onBack, contentDescription = backContentDescription) },
         actions = actions,
     ) {
@@ -125,7 +125,7 @@ fun NuphosTopBar(
     modifier: Modifier = Modifier,
     background: Color = NuphosTheme.colors.canvas,
     windowInsets: WindowInsets = WindowInsets.statusBars,
-    backdrop: NuphosBackdropState? = null,
+    scrollUnder: Boolean = false,
     centerTitle: Boolean = true,
     navigation: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
@@ -134,9 +134,7 @@ fun NuphosTopBar(
     Layout(
         modifier = modifier
             .fillMaxWidth()
-            // With a [backdrop] the bar is translucent: the content scrolling under it is blurred and fades out
-            // towards the status bar, as iOS's scroll edge effect.
-            .then(if (backdrop != null) Modifier.nuphosBackdropEdgeFade(backdrop, background, NuphosFadeEdge.Top) else Modifier.background(background))
+            .then(if (scrollUnder) Modifier.nuphosBackdropEdgeFade(background, NuphosFadeEdge.Top) else Modifier.background(background))
             .windowInsetsPadding(windowInsets)
             .heightIn(min = NuphosTopBarDefaults.Height)
             .padding(horizontal = NuphosTopBarDefaults.HorizontalPadding),

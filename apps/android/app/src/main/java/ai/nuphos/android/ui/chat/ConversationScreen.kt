@@ -93,9 +93,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import ai.nuphos.android.ui.components.NuphosFadeEdge
-import ai.nuphos.android.ui.components.nuphosBackdropEdgeFade
-import ai.nuphos.android.ui.components.nuphosBackdropSource
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.rememberCoroutineScope
@@ -328,14 +325,13 @@ fun ConversationScreen(
     var desktop by remember(session, store.workspaceRevision) { mutableStateOf(false) }
     ai.nuphos.android.desktop.ConversationDesktopLayout(session, store, desktop, onClose = { desktop = false }) {
     // The transcript runs under the translucent bar, as it does under iOS's navigation bar.
-    val backdrop = ai.nuphos.android.ui.components.rememberNuphosBackdropState()
     NuphosScaffold(
         containerColor = chatCanvas,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             ai.nuphos.android.ui.components.NuphosTopBar(
                 background = chatCanvas,
-                backdrop = backdrop,
+                scrollUnder = true,
                 // The title is the Task's own identity, so it keeps the room the back button and the two actions leave rather than centring.
                 centerTitle = false,
                 navigation = {
@@ -411,8 +407,7 @@ fun ConversationScreen(
             // It takes its own room, so it never covers a reply.
             ReadAloudStatus(session.sessionId)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                // Only the transcript is recorded for the bars to blur: the composer laid over it must not blur itself.
-                Box(Modifier.fillMaxSize().nuphosBackdropSource(backdrop)) { when {
+                Box(Modifier.fillMaxSize()) { when {
                     // iOS `ProgressView().tint(Theme.muted)` (ConversationView.swift:155).
                     !session.loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         M3eLoadingIndicator(Modifier.testTag("task-loading"), color = LocalMuted.current)

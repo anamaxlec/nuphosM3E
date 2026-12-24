@@ -119,12 +119,13 @@ fun NuphosDialogButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    tone: ActionTone = ActionTone.Secondary,
     content: @Composable RowScope.() -> Unit,
 ) {
     NuphosActionButton(
         onClick = onClick,
         enabled = enabled,
-        tone = if (destructive) ActionTone.Destructive else ActionTone.Secondary,
+        tone = if (destructive) ActionTone.Destructive else tone,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = modifier
             .fillMaxWidth()

@@ -864,7 +864,7 @@ internal fun RenameConversationDialog(store: AgentStore, target: AgentConversati
             )
             store.rowActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } },
-        confirmButton = { NuphosDialogButton(enabled = !busy && ai.nuphos.android.data.ConversationActions.validTitle(title) != null,
+        confirmButton = { NuphosDialogButton(tone = ActionTone.Primary, enabled = !busy && ai.nuphos.android.data.ConversationActions.validTitle(title) != null,
             onClick = { scope.launch { if (store.rename(target, title)) onClose() } }) { Text(stringResource(if (busy) R.string.agent_saving else R.string.agent_save)) } },
         dismissButton = { NuphosDialogButton(enabled = !busy, onClick = { onClose(); store.clearRowActionError() }) { Text(stringResource(R.string.cancel)) } },
     )

@@ -8,22 +8,25 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import ai.nuphos.android.ui.chats.jumpCount
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,11 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Native Material 3 Expressive floating scroll-to-bottom button overlaid inside the transcript Box.
- * Occupies zero vertical layout space, animates smoothly with [MaterialTheme.motionScheme] spring
- * scale/fade/slide, and optionally shows an unread arrival count badge without reflowing content.
- */
+/** Keep the unread count inside the action so it stays legible at larger text sizes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatScrollToBottomButton(
@@ -55,17 +54,20 @@ internal fun ChatScrollToBottomButton(
     stateDescription: String? = null,
     buttonTag: String? = null,
     countTag: String? = null,
+    reserveSpace: Boolean = false,
 ) {
     val motion = MaterialTheme.motionScheme
+    val enter = fadeIn(motion.fastEffectsSpec()) +
+        scaleIn(motion.fastSpatialSpec(), initialScale = 0.78f) +
+        slideInVertically(motion.fastSpatialSpec()) { it / 3 }
+    val exit = fadeOut(motion.fastEffectsSpec()) +
+        scaleOut(motion.fastSpatialSpec(), targetScale = 0.78f) +
+        slideOutVertically(motion.fastSpatialSpec()) { it / 3 }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(motion.fastEffectsSpec()) +
-            scaleIn(motion.fastSpatialSpec(), initialScale = 0.78f) +
-            slideInVertically(motion.fastSpatialSpec()) { it / 3 },
-        exit = fadeOut(motion.fastEffectsSpec()) +
-            scaleOut(motion.fastSpatialSpec(), targetScale = 0.78f) +
-            slideOutVertically(motion.fastSpatialSpec()) { it / 3 },
+        enter = if (reserveSpace) enter + expandVertically(motion.fastSpatialSpec()) else enter,
+        exit = if (reserveSpace) exit + shrinkVertically(motion.fastSpatialSpec()) else exit,
         label = "chat-scroll-to-bottom",
     ) {
         val interaction = remember { MutableInteractionSource() }
@@ -75,27 +77,7 @@ internal fun ChatScrollToBottomButton(
             animationSpec = motion.fastSpatialSpec(),
             label = "scroll-to-bottom-press",
         )
-        val badgeText = if (unreadCount > 99) "99+" else "$unreadCount"
-        BadgedBox(
-            badge = {
-                if (unreadCount > 0) {
-                    Badge(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = if (countTag != null) Modifier.testTag(countTag) else Modifier,
-                    ) {
-                        Text(
-                            text = badgeText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
-                    }
-                }
-            },
-        ) {
+        Row(if (reserveSpace) Modifier.padding(bottom = 12.dp) else Modifier) {
             SmallFloatingActionButton(
                 onClick = onClick,
                 shape = CircleShape,
@@ -107,7 +89,7 @@ internal fun ChatScrollToBottomButton(
                 ),
                 interactionSource = interaction,
                 modifier = Modifier
-                    .size(44.dp)
+                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                     .graphicsLayer {
                         scaleX = pressScale
                         scaleY = pressScale
@@ -118,11 +100,23 @@ internal fun ChatScrollToBottomButton(
                         if (stateDescription != null) this.stateDescription = stateDescription
                     },
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowDownward,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
+                Row(
+                    Modifier.padding(horizontal = if (unreadCount > 0) 12.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(20.dp))
+                    if (unreadCount > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(start = 4.dp)
+                                .then(if (countTag != null) Modifier.testTag(countTag) else Modifier),
+                        ) {
+                            Text(jumpCount(unreadCount), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { })
+                        }
+                    }
+                }
             }
         }
     }

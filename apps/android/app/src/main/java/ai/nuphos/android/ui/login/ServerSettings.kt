@@ -4,6 +4,7 @@ import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import ai.nuphos.android.data.BackendOrigin
 import ai.nuphos.android.ui.components.NuphosAlertDialog
+import ai.nuphos.android.ui.components.ActionTone
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosTextField
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,7 @@ internal fun ServerSettings(origin: String, onSave: (String) -> Unit, onDismiss:
                 }
             }
         },
-        confirmButton = { NuphosDialogButton(onClick = { save(address) }, enabled = address.isNotBlank()) { Text(stringResource(R.string.shell_save)) } },
+        confirmButton = { NuphosDialogButton(tone = ActionTone.Primary, onClick = { save(address) }, enabled = address.isNotBlank()) { Text(stringResource(R.string.shell_save)) } },
         dismissButton = { NuphosDialogButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -2,9 +2,6 @@ package ai.nuphos.android.ui.chats
 
 import ai.nuphos.android.ui.components.NuphosIconButtonDefaults
 import ai.nuphos.android.ui.components.NuphosActionButton
-import ai.nuphos.android.ui.components.NuphosFadeEdge
-import ai.nuphos.android.ui.components.nuphosBackdropEdgeFade
-import ai.nuphos.android.ui.components.nuphosBackdropSource
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosScaffold
@@ -15,8 +12,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -409,13 +404,12 @@ fun ChannelScreen(
     ai.nuphos.android.desktop.ConversationDesktopLayout(desktopBot ?: bot, store, desktopBot != null, onClose = { desktopBot = null }) {
     val canvas = LocalChatCanvas.current
     // The transcript runs under the translucent bar, as it does under iOS's navigation bar.
-    val backdrop = ai.nuphos.android.ui.components.rememberNuphosBackdropState()
     NuphosScaffold(
         containerColor = canvas,
         topBar = {
             ai.nuphos.android.ui.components.NuphosTopBar(
                 background = canvas,
-                backdrop = backdrop,
+                scrollUnder = true,
                 navigation = { ai.nuphos.android.ui.components.NuphosBackButton(onClick = onBack, contentDescription = stringResource(R.string.chats_back)) },
                 actions = {
                     // One ⋯ for the Bot's own Task and its desktop, as on iOS. The Dock opens from Work tools in the Task's own menu.
@@ -456,8 +450,7 @@ fun ChannelScreen(
             val chrome = ai.nuphos.android.ui.components.LocalNuphosChromeInsets.current
             CompositionLocalProvider(ai.nuphos.android.ui.components.LocalNuphosChromeInsets provides
                 androidx.compose.foundation.layout.PaddingValues(top = chrome.calculateTopPadding(), bottom = composerInset)) {
-            // Only the transcript is recorded for the bars to blur: the composer laid over it must not blur itself.
-            Box(Modifier.fillMaxSize().nuphosBackdropSource(backdrop)) {
+            Box(Modifier.fillMaxSize()) {
             when {
                 !session.loaded -> ai.nuphos.android.ui.components.M3eLoadingIndicator(Modifier.align(Alignment.Center), size = 32.dp, color = LocalMuted.current)
                 session.loadError != null && items.isEmpty() -> {
@@ -1119,6 +1112,19 @@ internal fun ChannelTranscript(session: ChannelSession, items: List<ChannelItem>
         handledSubmission = session.lastSubmittedKey
     }
     val scrollToLatest = stringResource(R.string.chats_scroll_to_latest)
+    // A reverse list grows from the bottom. Compensate for the button opening
+    // during a drag so the post under the reader’s finger stays with it.
+    val dragged by state.interactionSource.collectIsDraggedAsState()
+    var jumpHeight by remember(state) { mutableIntStateOf(0) }
+    LaunchedEffect(state) {
+        var previous = 0
+        var holdPlace = false
+        snapshotFlow { jumpHeight }.collect { height ->
+            if (previous == 0) holdPlace = dragged
+            if (holdPlace && height > previous) state.dispatchRawDelta((height - previous).toFloat())
+            previous = height
+        }
+    }
     val chromeInsets = ai.nuphos.android.ui.components.LocalNuphosChromeInsets.current
     Column(Modifier.fillMaxSize()) {
         // 16 where the sender changes and 6 between the pieces of one sender's run, 20 and 8 on a wide screen;
@@ -1141,7 +1147,7 @@ internal fun ChannelTranscript(session: ChannelSession, items: List<ChannelItem>
                     start = 16.dp,
                     end = 16.dp,
                     top = 12.dp + chromeInsets.calculateTopPadding(),
-                    bottom = (if (session.botId == null) 12.dp else 16.dp) + chromeInsets.calculateBottomPadding(),
+                    bottom = if (session.botId == null) 12.dp else 16.dp,
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -1177,7 +1183,12 @@ internal fun ChannelTranscript(session: ChannelSession, items: List<ChannelItem>
                     }
                 }
             }
-            // Native M3E floating scroll-to-bottom button overlaid inside the transcript Box (zero layout space taken).
+        }
+        Box(
+            Modifier.fillMaxWidth().padding(bottom = chromeInsets.calculateBottomPadding())
+                .onSizeChanged { jumpHeight = it.height },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
             val count = below.size
             val arrived = if (count > 0) pluralStringResource(R.plurals.chats_scroll_to_latest_new, count, count) else null
             ai.nuphos.android.ui.chat.ChatScrollToBottomButton(
@@ -1188,9 +1199,8 @@ internal fun ChannelTranscript(session: ChannelSession, items: List<ChannelItem>
                 stateDescription = arrived,
                 buttonTag = "channel-jump",
                 countTag = "channel-jump-count",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 12.dp + chromeInsets.calculateBottomPadding()),
+                modifier = Modifier.padding(end = 16.dp),
+                reserveSpace = true,
             )
         }
     }
@@ -1206,7 +1216,6 @@ internal fun arrivedBelow(newestFirst: List<ChannelItem>, arrivals: Set<String>,
 /** The jump button's count, held to two digits. */
 internal fun jumpCount(count: Int): String = if (count > 99) "99+" else "$count"
 
-private fun <T> jumpSpring() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
 private val AT_END_SLOP = 3.dp
 
 /** The space between two of one sender's bubbles that meet. */
