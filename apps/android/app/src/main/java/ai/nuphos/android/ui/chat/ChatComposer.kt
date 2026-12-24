@@ -152,6 +152,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -268,6 +269,10 @@ fun ChatComposer(
      * checks as the send button, without needing [canSubmit]: a share moving to a Bot's chat (#5751).
      */
     sendRequest: SendRequest? = null,
+    /** Starts a live voice call in this 1:1 Bot chat; with nothing typed, the send button becomes the call button (iOS `onStartCall`). */
+    onStartCall: (() -> Unit)? = null,
+    /** Why the call button is off (the Bot is offline), read as its hint; null when a call can start. */
+    callDisabledReason: String? = null,
 ) {
     val store = LocalAgentStore.current
     val context = LocalContext.current
@@ -291,7 +296,7 @@ fun ChatComposer(
     val latestDraftingEnabled by rememberUpdatedState(effectiveDraftingEnabled)
     val latestSendKey by rememberUpdatedState(draft?.key)
     val latestOnSend by rememberUpdatedState(onSend)
-    var showComputers by remember(draft, store?.workspaceRevision) { mutableStateOf(false) }
+    var showComputers by remember(draft, store.workspaceRevision) { mutableStateOf(false) }
     var showModel by remember(modelSettings) { mutableStateOf(false) }
     var showSettings by remember(draft, showControls, store.workspaceRevision) { mutableStateOf(false) }
     var settingsHandoff by remember(draft, showControls, store.workspaceRevision) { mutableStateOf(false) }
@@ -1139,10 +1144,18 @@ fun ChatComposer(
                     VoiceMic(taskComposer = taskComposer, enabled = effectiveDraftingEnabled && !picking, onClick = ::startVoice)
                     val stoppable = onStop != null && (isStreaming || stopsRuntimeTurn)
                     if (stoppable) {
-                        SendStopAction(action = ComposerAction.Stop, enabled = true, onClick = checkNotNull(onStop))
+                        ComposerPrimaryAction(action = ComposerAction.Stop, enabled = true, onClick = checkNotNull(onStop))
                     }
-                    if (!stoppable || hasPayload) {
-                        SendStopAction(
+                    // Test the draft itself, even while a waking Bot cannot accept it (#8016).
+                    if (!stoppable && !hasPayload && text.isEmpty() && onStartCall != null) {
+                        ComposerPrimaryAction(
+                            action = ComposerAction.Call,
+                            enabled = callDisabledReason == null && canSubmit && attachEnabled,
+                            disabledReason = callDisabledReason,
+                            onClick = onStartCall,
+                        )
+                    } else if (!stoppable || hasPayload) {
+                        ComposerPrimaryAction(
                             action = sendAction,
                             enabled = hasPayload && canSubmit && effectiveDraftingEnabled && !picking && !savingSend,
                             onClick = { send() },
@@ -1242,7 +1255,7 @@ fun ChatComposer(
             confirmButton = { NuphosDialogButton(onClick = { showAgentUsage = false }) { Text(stringResource(R.string.done)) } })
     }
     if (showModel && modelSettings != null) ModelSettingsSheet(modelSettings, onDismiss = { showModel = false })
-    if (showComputers && store != null) {
+    if (showComputers) {
         var pending by remember(draft, store.workspaceRevision, resolvedSelection) { mutableStateOf(resolvedSelection) }
         CredentialPickerSheet(
             selection = pending,
@@ -1257,7 +1270,7 @@ fun ChatComposer(
             },
         )
     }
-    if (showIam && store != null) {
+    if (showIam) {
         CredentialPickerSheet(
             selection = resolvedSelection,
             onSelectionChange = {
@@ -1460,15 +1473,16 @@ private fun Modifier.pullDownToDismiss(enabled: Boolean, keepsDragsOnField: Bool
     }
 
 /**
- * One circular M3E Expressive send button (`FilledIconButton` with shape-morph press): Stop while
- * streaming, primary Send once there is a payload, a quiet tonal disc otherwise. No split menu.
+ * One M3E Expressive primary action (`FilledIconButton` with shape-morph press): Stop while
+ * streaming, Send for drafts, Call in eligible empty chats, a quiet tonal disc otherwise.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendStopAction(action: ComposerAction, enabled: Boolean, onClick: () -> Unit) {
+private fun ComposerPrimaryAction(action: ComposerAction, enabled: Boolean, disabledReason: String? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val stop = action == ComposerAction.Stop
+    val call = action == ComposerAction.Call
     val container by animateColorAsState(
         targetValue = when { stop -> colors.errorContainer; enabled -> colors.primary; else -> colors.surfaceContainerHighest },
         animationSpec = motion.fastEffectsSpec(), label = "composer-send-bg",
@@ -1484,10 +1498,11 @@ private fun SendStopAction(action: ComposerAction, enabled: Boolean, onClick: ()
         shapes = IconButtonDefaults.shapes(),
         modifier = Modifier
             .size(44.dp)
-            .testTag(if (stop) "composer-stop" else "composer-send")
+            .testTag(when { stop -> "composer-stop"; call -> "live-voice-call"; else -> "composer-send" })
             .semantics {
                 role = Role.Button
                 contentDescription = sendLabel
+                disabledReason?.let { stateDescription = it }
             },
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = container,

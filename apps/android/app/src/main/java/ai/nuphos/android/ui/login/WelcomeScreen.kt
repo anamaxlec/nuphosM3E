@@ -5,6 +5,7 @@ import android.app.LocaleManager
 import android.os.LocaleList
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -50,7 +51,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -294,9 +294,9 @@ private fun OnboardingLongTable(reduceMotion: Boolean, modifier: Modifier = Modi
     LaunchedEffect(reduceMotion, lifecycle) {
         if (reduceMotion) { elapsed = 0.0; return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var last = withFrameNanos { it }
+            var last = withInfiniteAnimationFrameNanos { it }
             while (true) {
-                val now = withFrameNanos { it }
+                val now = withInfiniteAnimationFrameNanos { it }
                 elapsed += (now - last) / 1e9
                 last = now
             }
@@ -322,8 +322,7 @@ private fun DrawScope.drawLongTable(art: TableArt, turn: Double, time: Double, r
     val botHeight = 317f * unit
 
     // Cast laid end to end, looping forever.
-    val widths = art.seats.map { it.bitmap.width * unit * 0.86f }
-    val loop = widths.sum()
+    val loop = art.seats.fold(0f) { total, seat -> total + seat.bitmap.width * unit * 0.86f }
     val travel = (turn * loop).toFloat()
 
     // Sky, then the sea and balustrade band drifting at a quarter of the cast's pace.
@@ -345,7 +344,9 @@ private fun DrawScope.drawLongTable(art: TableArt, turn: Double, time: Double, r
     // Columns framing the scene, as in the footer.
     val columnHeight = min(tableTop + 10f * d, width * 1.12f)
     val columnTop = tableTop + 10f * d - columnHeight
-    for ((image, leading) in listOf(art.left to true, art.right to false)) {
+    for (index in 0..1) {
+        val leading = index == 0
+        val image = if (leading) art.left else art.right
         val w = image.width * columnHeight / image.height
         val rect = Rect(if (leading) -w * 0.18f else width - w * 0.82f, columnTop, 0f, columnTop + columnHeight).let { it.copy(right = it.left + w) }
         layer(rect) {
@@ -358,7 +359,7 @@ private fun DrawScope.drawLongTable(art: TableArt, turn: Double, time: Double, r
     // The Bots.
     var cursor = 0f
     art.seats.forEachIndexed { index, seat ->
-        val slot = widths[index]
+        val slot = seat.bitmap.width * unit * 0.86f
         var x = (cursor + slot / 2 - travel) % loop
         cursor += slot
         if (x < -loop / 2) x += loop

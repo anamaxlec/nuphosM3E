@@ -8,6 +8,7 @@ import ai.nuphos.android.R
  * The glyphs are the Lucide icons iOS draws for the same action.
  */
 internal enum class ComposerAction(val icon: Int, val label: Int) {
+    Call(R.drawable.live_voice_lucide_audio_lines, R.string.live_voice_start),
     /** No turn is running, or the turn takes the message as it is: `arrow-up`. */
     Send(R.drawable.composer_lucide_arrow_up, R.string.send),
     /** A turn is running and nothing is typed: `square`. */

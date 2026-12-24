@@ -123,8 +123,8 @@ android {
 androidComponents.onVariants(androidComponents.selector().withBuildType("sideload")) { variant ->
     variant.applicationId.set("io.github.anamaxlec.nuphosm3e")
     variant.outputs.forEach { output ->
-        output.versionCode.set(providers.gradleProperty("nuphosVersionCode").map { it.toInt() }.orElse(17))
-        output.versionName.set(providers.gradleProperty("nuphosVersionName").orElse("1.1.6"))
+        output.versionCode.set(providers.gradleProperty("nuphosVersionCode").map { it.toInt() }.orElse(16000))
+        output.versionName.set(providers.gradleProperty("nuphosVersionName").orElse("1.60.0"))
     }
 }
 

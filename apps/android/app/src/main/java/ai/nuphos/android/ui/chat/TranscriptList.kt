@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,7 +107,7 @@ internal fun TranscriptList(
             }
         }
     }
-    val viewportEnd = state.layoutInfo.viewportEndOffset
+    val viewportEnd by remember(state) { derivedStateOf { state.layoutInfo.viewportEndOffset } }
     LaunchedEffect(rows, latestRequest, following, jumpRequest, viewportEnd) {
         if (latestRequest != seenRequest) {
             seenRequest = latestRequest

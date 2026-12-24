@@ -20,6 +20,7 @@ import ai.nuphos.android.ui.chats.QuestionDesktopSignIn
 import ai.nuphos.android.ui.chats.cardReplies
 import ai.nuphos.android.ui.chats.ownCredentialName
 import ai.nuphos.android.ui.chats.rememberFormEntries
+import ai.nuphos.android.ui.components.LocalNuphosChromeInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +117,10 @@ internal fun InboxQuestionDetail(
         }
     }
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding().testTag("inbox-detail")) {
+    // Home hides its top bar for this page but keeps the floating tab bar: the page starts under the status bar and
+    // ends above the tab bar (LocalNuphosChromeInsets), as iOS's safe area places InboxQuestionView.
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(LocalNuphosChromeInsets.current)
+        .imePadding().testTag("inbox-detail")) {
         DetailBar(question.title, onBack, onOpen)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
             .padding(start = DetailMetrics.margin, end = DetailMetrics.margin, bottom = DetailMetrics.bottom)) {
@@ -149,9 +153,9 @@ internal fun InboxQuestionDetail(
                 QuestionFormFooter(entries, onForm, asides)
                 reasonField()
             } else answers()
-            // The bottom bar rests on the canvas down to the screen's edge, 16 above it as the scroll's end; a pill's touch
-            // box is 4 taller than its 44 high face, so 2 of the 16 are already below it.
-            Box(Modifier.height(DetailMetrics.bottom - 2.dp))
+            // Only the 44 dp answer pills have a 2 dp touch inset below the face.
+            // The M3E form's Send button fills its whole 48 dp target.
+            Box(Modifier.height(if (form != null) DetailMetrics.bottom else DetailMetrics.bottom - 2.dp))
         }
     }
 }

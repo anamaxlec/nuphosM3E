@@ -4,6 +4,7 @@
 
 M3E for Nuphos 是独立维护的 Android 客户端分支，基于 [Nuphos](https://github.com/nuphos/nuphos) 开发，未经上游官方背书。
 本分支在聊天、输入框、菜单和浮层中采用 Material 3 Expressive，并在会话列表显示 Bot 子任务的运行和等待状态。
+支持实时语音的团队可以在一对一 Bot 会话中清空输入框，点击声波按钮开始通话。
 
 - 支持 Android 13 及以上版本。正式包名为 `io.github.anamaxlec.nuphosm3e`，与官方版和早期测试版共存，各自保存登录状态与数据。
 - 默认连接 Nuphos Cloud，也可在登录页设置自托管服务。此 APK 未配置 Firebase。可选的后台通知通过前台服务轮询，默认关闭，启用会增加网络和电量消耗，且受系统后台时限约束。

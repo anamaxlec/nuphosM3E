@@ -144,6 +144,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import ai.nuphos.android.R
+import ai.nuphos.android.livevoice.LiveVoiceSession
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import ai.nuphos.android.ui.components.M3eSectionHeader
@@ -242,7 +243,8 @@ fun ChannelScreen(
     } else null
     // What the Bot dispatched, and the state of conversations its posts link, come from the Tasks list,
     // read again while the chat is on screen; a group chat that links one reads it too.
-    val linksConversations = session.posts.any { PostLinks.linksAny(it.text) }
+    val posts = session.posts
+    val linksConversations = remember(posts) { posts.any { PostLinks.linksAny(it.text) } }
     LaunchedEffect(store, botFace?.id, linksConversations, lifecycle) {
         if (botFace == null && !linksConversations) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -363,7 +365,9 @@ fun ChannelScreen(
         }
     } }
     val botId = botFace?.id
-    val fallbackBot = if (session.loaded && session.loadError == null && botId != null) {
+    val voice = rememberLiveVoiceCall(session)
+    val voiceActive = voice.active
+    val fallbackBot = if (!voiceActive && session.loaded && session.loadError == null && botId != null) {
         val botRow = store.botRow(botId)
         val descendants = remember(botId, store.conversations) { BotChatFallback.descendants(botId, store.conversations) }
         val showFallback = BotChatFallback.shouldShow(
@@ -376,7 +380,7 @@ fun ChannelScreen(
             runtimeOf = store::agentRuntime,
             taskStateOf = store::taskState,
             hasLiveTyping = typing.isNotEmpty() || inTurn.isNotEmpty(),
-            hasBottomRunningTaskCard = BotChatFallback.hasBottomRunningTaskCard(session.posts, session.entities),
+            hasBottomRunningTaskCard = BotChatFallback.hasBottomRunningTaskCard(posts, session.entities),
             isWaking = session.wakingPostId != null || session.wakeFailed,
         )
         if (showFallback) {
@@ -390,7 +394,11 @@ fun ChannelScreen(
                 )
         } else null
     } else null
-    val items = ChannelPost.items(session.posts, session.events, typing, session.questions, cards, fallback = fallbackBot)
+    // A live voice call speaks the Bot's replies: its posts wait until the call ends, and the typing line is the call bar's.
+    val (shownPosts, held) = LiveVoiceSession.partitionPosts(posts, voice.call?.baselinePostIds.orEmpty(), voiceActive)
+    val visibleItems = ChannelPost.items(shownPosts, session.events, if (voiceActive) emptyList() else typing,
+        session.questions, cards, fallback = fallbackBot)
+    val items = if (held > 0) visibleItems + ChannelItem.VoiceTranscriptHeld else visibleItems
     val switching = switchingBot
     if (switching != null && auth.token != null && auth.aiAllowed) {
         val workspaceRevision = store.workspaceRevision
@@ -529,8 +537,23 @@ fun ChannelScreen(
                     })
                 }
             }
-            ChannelComposer(session, writable && session.wakingPostId == null && !session.wakeFailed,
-                waking = bot?.runtimeId?.takeIf { pausedBox != null }?.let { ChannelSession.BoxWake(it) })
+            val liveCall = voice.call
+            if (liveCall != null && voiceActive) {
+                // The call bar takes the composer's place until the call ends.
+                LiveVoiceCallBar(
+                    botName = liveCall.botName, faces = session.faces, phase = liveCall.phase,
+                    isMuted = liveCall.isMuted, startedAt = liveCall.startedAt,
+                    activeRequestText = liveCall.activeRequestText,
+                    onMute = liveCall::toggleMute, onEnd = { liveCall.end() },
+                )
+            } else {
+                voice.notice?.let { LiveVoiceNoticeBar(it, onDismiss = { voice.notice = null }) }
+                val offline = pausedBox != null || botPresence == "offline"
+                ChannelComposer(session, writable && session.wakingPostId == null && !session.wakeFailed,
+                    waking = bot?.runtimeId?.takeIf { pausedBox != null }?.let { ChannelSession.BoxWake(it) },
+                    onStartCall = if (voice.offered && writable && auth.aiAllowed && store.selectedTeam?.id == session.teamId) voice::start else null,
+                    callDisabledReason = if (offline) stringResource(R.string.live_voice_bot_offline, session.title) else null)
+            }
         }
         }
         }
@@ -1137,6 +1160,7 @@ internal fun ChannelTranscript(session: ChannelSession, items: List<ChannelItem>
                             }
                             is ChannelItem.Time -> TimeDivider(item.at)
                             is ChannelItem.Paused -> PausedLine(item.text)
+                            is ChannelItem.VoiceTranscriptHeld -> VoiceTranscriptHeldLine()
                             is ChannelItem.Record -> RecordLine(item.text)
                             is ChannelItem.AnsweredInInbox -> AnsweredInInboxLine(item.post.isMine(viewerId))
                             is ChannelItem.Typing -> Unit
@@ -1424,14 +1448,24 @@ private fun SenderAvatar(post: ChannelPost) {
 }
 
 @Composable
-private fun PausedLine(text: String) {
-    // M3E tonal capsule, borderless.
+private fun PausedLine(text: String) = CapsuleLine(text, "channel-paused") {
+    Icon(Icons.Outlined.Pause, null, Modifier.size(9.dp), tint = MaterialTheme.colorScheme.tertiary)
+}
+
+/** A line from the chat itself while a live voice call holds the Bot's posts back. */
+@Composable
+private fun VoiceTranscriptHeldLine() = CapsuleLine(stringResource(R.string.live_voice_transcript_held), "live-voice-transcript-held") {
+    Icon(painterResource(R.drawable.live_voice_lucide_audio_lines), null, Modifier.size(11.dp), tint = MaterialTheme.colorScheme.tertiary)
+}
+
+@Composable
+private fun CapsuleLine(text: String, tag: String, icon: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp, vertical = 6.dp).testTag("channel-paused"), verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Outlined.Pause, null, Modifier.size(9.dp), tint = MaterialTheme.colorScheme.tertiary)
-            Text(text, style = IosText.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            icon()
+            Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1704,7 +1738,8 @@ internal fun TypingDots(modifier: Modifier = Modifier, size: androidx.compose.ui
 
 /** The conversation composer, posting to the chat: photos, files, paste and dictation work as there. */
 @Composable
-private fun ChannelComposer(session: ChannelSession, writable: Boolean, waking: ChannelSession.BoxWake? = null) {
+private fun ChannelComposer(session: ChannelSession, writable: Boolean, waking: ChannelSession.BoxWake? = null,
+                            onStartCall: (() -> Unit)? = null, callDisabledReason: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val store = LocalAgentStore.current
     val auth = LocalAuthSession.current
@@ -1759,6 +1794,8 @@ private fun ChannelComposer(session: ChannelSession, writable: Boolean, waking: 
         placeholder = stringResource(R.string.chats_message_placeholder, session.title),
         // Choosing to reply raises the keyboard.
         focusRequest = session.replyRequests,
+        onStartCall = onStartCall,
+        callDisabledReason = callDisabledReason,
     )
 }
 
