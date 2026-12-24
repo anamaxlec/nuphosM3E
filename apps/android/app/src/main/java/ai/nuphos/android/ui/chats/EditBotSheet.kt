@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosIconButton
@@ -99,8 +100,8 @@ internal fun EditBotSheet(
     }
     val trimmed = name.trim()
     val canSave = trimmed.isNotEmpty() && trimmed.length <= 120 && !saving
-    val fieldShape = RoundedCornerShape(12.dp)
-    val fieldFill = LocalMuted.current.copy(alpha = 0.12f)
+    val fieldShape = RoundedCornerShape(20.dp)
+    val fieldFill = MaterialTheme.colorScheme.surfaceContainer
     val hairline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
     fun commit() {
@@ -126,13 +127,13 @@ internal fun EditBotSheet(
         }
     }
 
-    ModalBottomSheet(
+    NuphosFloatingSheet(
         onDismissRequest = { if (!saving) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.statusBarsPadding().padding(top = 8.dp).testTag("edit-bot-sheet"),
+        dismissOnBackPress = !saving,
+        modifier = Modifier.testTag("edit-bot-sheet"),
         containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = null,
-    ) {
+    ) { dismiss ->
+        val onDismiss = dismiss
         Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding()) {
             // iOS EditBotSheet's inline navigation bar: Cancel | Edit Bot | Save.
             NuphosSheetHeader(

@@ -1,5 +1,7 @@
 package ai.nuphos.android.ui.plans
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.ui.components.nuphosBackdropSource
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
@@ -16,8 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -184,6 +187,7 @@ fun PlanDetailScreen(
     plans.actionError?.let { message -> NuphosAlertDialog(onDismissRequest = { plans.actionError = null }, title = { Text(stringResource(R.string.plans_error_title)) }, text = { Text(message) }, confirmButton = { NuphosDialogButton(onClick = { plans.actionError = null }) { Text(stringResource(R.string.plans_ok)) } }) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActionBar(plan: Plan, showsChatActions: Boolean, nav: NavHostController) {
     val plans = LocalPlansStore.current
@@ -197,23 +201,24 @@ private fun ActionBar(plan: Plan, showsChatActions: Boolean, nav: NavHostControl
     notice?.let { message -> NuphosAlertDialog(onDismissRequest = { notice = null }, title = { Text(stringResource(R.string.plans_approval_notice_title)) }, text = { Text(message) }, confirmButton = { NuphosDialogButton(onClick = { notice = null }) { Text(stringResource(R.string.plans_ok)) } }) }
     val canApprove = plan.status == "proposed" && plan.isReadyForApproval
     if (!canApprove && (chat == null || plan.status !in setOf("proposed", "approved"))) return
-    Surface(tonalElevation = 3.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp, shadowElevation = 0.dp) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (canApprove) {
-                Button(
+                NuphosActionButton(
+                    tone = ActionTone.Primary,
                     enabled = !busy,
                     onClick = { if (!busy) { busy = true; scope.launch { try { val updated = plans.approve(plan); if (updated.status != "approved" && updated.approvalCount == plan.approvalCount) notice = alreadyRecorded } catch (e: Exception) { if (e is CancellationException) throw e; notice = e.message ?: approveFailed } finally { busy = false } } } },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) { Text(stringResource(R.string.approve)) }
             }
             if (chat != null) {
-                FilledTonalButton(
+                NuphosActionButton(
                     enabled = !busy,
                     onClick = {
                         store.session(chat.sessionId, chat.title)
                         nav.navigate("conversation/${chat.sessionId}")
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) { Text(chat.buttonTitle) }
             }
         }
@@ -224,10 +229,11 @@ private fun ActionBar(plan: Plan, showsChatActions: Boolean, nav: NavHostControl
 private fun CardSection(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = { content() })
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = { content() })
     }
 }

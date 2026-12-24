@@ -605,6 +605,9 @@ class AgentStore(
     fun agentRuntime(sessionId: String): JsonValue? =
         agentTurns[sessionId] ?: conversations.firstOrNull { it.sessionId == sessionId }?.runtimeState
 
+    /** Callers iterating the current list already have the fallback row. */
+    internal fun agentRuntime(row: AgentConversation): JsonValue? = agentTurns[row.sessionId] ?: row.runtimeState
+
     /** When each checked agent's current run started; null when its check found no run or no start. */
     private var agentRunStarts by mutableStateOf<Map<String, Instant?>>(emptyMap())
 

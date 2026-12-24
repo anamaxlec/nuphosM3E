@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,8 @@ import ai.nuphos.android.data.AccountApi
 import ai.nuphos.android.data.NuphosApi
 import ai.nuphos.android.model.SignInSession
 import ai.nuphos.android.model.SignInSessions
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.theme.IosColor
 import ai.nuphos.android.ui.theme.IosText
@@ -109,7 +112,7 @@ fun SignedInDevicesSheet(onDismiss: () -> Unit) {
 // SignedInDevicesView.swift's inset-grouped List, its points as dp.
 private val Margin = 16.dp
 private val Inset = 20.dp
-private val CardShape = RoundedCornerShape(26.dp)
+private val CardShape = RoundedCornerShape(24.dp)
 private val RowMinHeight = 51.5.dp
 private val NameStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
 private val BadgeStyle = TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
@@ -135,7 +138,7 @@ internal fun SignedInDevicesContent(
         when (load) {
             DevicesLoad.Loading -> Section(footer = description) {
                 Box(Modifier.fillMaxWidth().heightIn(min = RowMinHeight), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    M3eLoadingIndicator(size = 24.dp)
                 }
             }
             DevicesLoad.SignInAgain -> Section(footer = description) {
@@ -153,11 +156,18 @@ internal fun SignedInDevicesContent(
                 ActionRow(stringResource(R.string.profile_retry), IosColor.link, onClick = onRetry)
             }
             is DevicesLoad.Ready -> {
-                Section(footer = description) {
-                    load.sessions.forEachIndexed { index, session ->
-                        if (index > 0) RowDivider()
-                        DeviceRow(session, now, enabled = !busy, onSignOut = { confirming = Confirming(session) })
-                    }
+                Column {
+                    M3eSegmentedItems(
+                        load.sessions.map { session ->
+                            { DeviceRow(session, now, enabled = !busy, onSignOut = { confirming = Confirming(session) }) }
+                        },
+                    )
+                    Text(
+                        description,
+                        Modifier.padding(start = Inset, end = Inset, top = 10.dp),
+                        style = IosText.footnote,
+                        color = LocalMuted.current,
+                    )
                 }
                 if (load.sessions.any { it.current != true }) {
                     Section(footer = notice, footerTag = "devices-notice") {
@@ -191,7 +201,9 @@ private data class Confirming(val session: SignInSession?)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConfirmSheet(title: String, message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) { dismiss ->
+        val onDismiss = dismiss
+
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("devices-confirm")) {
             Text(title, Modifier.padding(horizontal = 24.dp), style = IosText.headline, color = MaterialTheme.colorScheme.onSurface)
             Text(message, Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 12.dp), style = IosText.subheadline, color = LocalMuted.current)
@@ -204,7 +216,7 @@ private fun ConfirmSheet(title: String, message: String, onDismiss: () -> Unit, 
 @Composable
 private fun Section(footer: String? = null, footerTag: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        Surface(shape = CardShape, color = MaterialTheme.colorScheme.surface) {
+        Surface(shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth(), content = content)
         }
         if (footer != null) Text(

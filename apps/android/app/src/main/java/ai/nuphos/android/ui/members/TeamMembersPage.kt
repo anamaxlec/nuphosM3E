@@ -1,7 +1,14 @@
 package ai.nuphos.android.ui.members
 
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.NuphosPlainIconButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import ai.nuphos.android.ui.components.NuphosTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -73,6 +80,7 @@ private sealed interface Confirm {
 }
 
 /** The team's people and invitations; an admin can also invite, change roles and remove. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TeamMembersPage(store: TeamMembersStore) {
     val state = store.state
@@ -86,22 +94,34 @@ fun TeamMembersPage(store: TeamMembersStore) {
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("members-error")) }
         state.notice?.let { Text(it, modifier = Modifier.testTag("members-notice")) }
-        if (state.refreshing && !state.loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.refreshing && !state.loaded) M3eLinearProgress(Modifier.fillMaxWidth())
         if (store.canManage) InviteForm(store, locked)
         Section(stringResource(R.string.members_section_members)) {
-            state.members.forEach { member ->
-                MemberRow(store, member, locked, onRole = { confirm = Confirm.Role(member, it) }, onRemove = { confirm = Confirm.Remove(member) })
-            }
+            if (state.members.isNotEmpty()) M3eSegmentedItems(
+                state.members.map { member ->
+                    {
+                        MemberRow(store, member, locked, onRole = { confirm = Confirm.Role(member, it) }, onRemove = { confirm = Confirm.Remove(member) })
+                    }
+                },
+            )
         }
         if (state.invitations.isNotEmpty()) Section(stringResource(R.string.members_section_invitations)) {
-            state.invitations.forEach { invitation ->
-                InvitationRow(invitation, manage = store.canManage, locked = locked,
-                    onResend = { store.resend(invitation) }, onCancel = { confirm = Confirm.Cancel(invitation) })
-            }
+            M3eSegmentedItems(
+                state.invitations.map { invitation ->
+                    {
+                        InvitationRow(invitation, manage = store.canManage, locked = locked,
+                            onResend = { store.resend(invitation) }, onCancel = { confirm = Confirm.Cancel(invitation) })
+                    }
+                },
+            )
         }
         if (store.canLeave && state.loaded) {
-            OutlinedButton(onClick = { confirm = Confirm.Leave }, enabled = !locked, modifier = Modifier.fillMaxWidth().testTag("members-leave"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            NuphosActionButton(
+                tone = ActionTone.Destructive,
+                onClick = { confirm = Confirm.Leave },
+                enabled = !locked,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("members-leave"),
+            ) {
                 Text(stringResource(R.string.members_leave))
             }
         }
@@ -146,18 +166,28 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InviteForm(store: TeamMembersStore, locked: Boolean) {
     var email by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("EDITOR") }
     var picking by remember { mutableStateOf(false) }
     Section(stringResource(R.string.members_invite_title)) {
-        OutlinedTextField(value = email, onValueChange = { email = it }, singleLine = true, enabled = !locked,
-            label = { Text(stringResource(R.string.members_email)) }, modifier = Modifier.fillMaxWidth().testTag("members-invite-email"))
+        NuphosTextField(
+            value = email,
+            onValueChange = { email = it },
+            singleLine = true,
+            enabled = !locked,
+            label = stringResource(R.string.members_email),
+            modifier = Modifier.fillMaxWidth().testTag("members-invite-email"),
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
-                OutlinedButton(onClick = { picking = true }, enabled = !locked, modifier = Modifier.testTag("members-invite-role")) {
+                NuphosActionButton(
+                    onClick = { picking = true },
+                    enabled = !locked,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("members-invite-role"),
+                ) {
                     Text(stringResource(R.string.members_role) + ": " + teamRoleName(role))
                 }
                 NuphosMenu(expanded = picking, onDismissRequest = { picking = false }) {
@@ -168,8 +198,12 @@ private fun InviteForm(store: TeamMembersStore, locked: Boolean) {
                     }
                 }
             }
-            Button(onClick = { store.invite(email, role) { email = "" } }, enabled = !locked && email.isNotBlank(),
-                modifier = Modifier.testTag("members-invite-send")) {
+            NuphosActionButton(
+                tone = ActionTone.Primary,
+                onClick = { store.invite(email, role) { email = "" } },
+                enabled = !locked && email.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("members-invite-send"),
+            ) {
                 Text(stringResource(R.string.members_invite))
             }
         }
@@ -181,7 +215,7 @@ private fun InviteForm(store: TeamMembersStore, locked: Boolean) {
 @Composable
 private fun MemberRow(store: TeamMembersStore, member: TeamMember, locked: Boolean, onRole: (String) -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("member:${member.id}"), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("member:${member.id}"), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         NuphosAvatar(member.asUser(), size = 40.dp)
         Column(Modifier.weight(1f)) {
@@ -194,7 +228,7 @@ private fun MemberRow(store: TeamMembersStore, member: TeamMember, locked: Boole
         Text(if (store.isOwner(member)) stringResource(R.string.members_owner) else teamRoleName(member.role),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (store.canChange(member)) Box {
-            IconButton(onClick = { menu = true }, enabled = !locked, modifier = Modifier.testTag("member-menu:${member.id}")) {
+            NuphosPlainIconButton(onClick = { menu = true }, enabled = !locked, modifier = Modifier.testTag("member-menu:${member.id}")) {
                 Icon(Icons.Outlined.MoreVert, stringResource(R.string.members_actions, member.displayName))
             }
             NuphosMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -215,14 +249,14 @@ private fun MemberRow(store: TeamMembersStore, member: TeamMember, locked: Boole
 
 @Composable
 private fun InvitationRow(invitation: TeamInvitation, manage: Boolean, locked: Boolean, onResend: () -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag("invitation:${invitation.id}")) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("invitation:${invitation.id}")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(invitation.inviteeEmail, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(teamRoleName(invitation.role), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (manage) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onResend, enabled = !locked) { Text(stringResource(R.string.members_resend)) }
-            TextButton(onClick = onCancel, enabled = !locked) { Text(stringResource(R.string.members_cancel_invite), color = MaterialTheme.colorScheme.error) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onResend, enabled = !locked) { Text(stringResource(R.string.members_resend)) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = onCancel, enabled = !locked) { Text(stringResource(R.string.members_cancel_invite)) }
         }
     }
 }

@@ -1,27 +1,63 @@
 package ai.nuphos.android.ui.home
 
-import ai.nuphos.android.ui.components.NuphosCloseButton
+import ai.nuphos.android.ui.components.NuphosIconButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAddButton
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import ai.nuphos.android.ui.components.NuphosFloatingAnchor
+import ai.nuphos.android.ui.components.NuphosFloatingDialog
 import ai.nuphos.android.ui.components.NuphosScaffold
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
+import ai.nuphos.android.ui.components.nuphosMenuShadow
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import ai.nuphos.android.ui.theme.IosColor
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import ai.nuphos.android.ui.theme.LocalDarkTheme
+import ai.nuphos.android.ui.theme.LocalIndicationActive
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,19 +84,18 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import ai.nuphos.android.ui.components.NuphosMenu
-import ai.nuphos.android.ui.components.NuphosMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBar
@@ -69,6 +104,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.painterResource
@@ -154,10 +190,15 @@ import ai.nuphos.android.ui.components.nuphosBackdropGlass
 import ai.nuphos.android.ui.components.nuphosBackdropSource
 import ai.nuphos.android.ui.components.rememberNuphosBackdropState
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.toSize
 import androidx.compose.foundation.layout.calculateEndPadding
 import ai.nuphos.android.ui.components.SetupEmptyState
 import ai.nuphos.android.ui.plans.PlanDetailScreen
@@ -357,6 +398,7 @@ fun HomeRoute(
             nav.navigate("channel/${android.net.Uri.encode(target.sessionId)}") { launchSingleTop = true }
         }
         val entry by nav.currentBackStackEntryAsState()
+        val visibleEntries by nav.visibleEntries.collectAsState()
         val showingDetail = entry?.destination?.route?.let { it != "home" } == true
         val info = currentWindowAdaptiveInfoV2()
         val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(600)
@@ -371,6 +413,8 @@ fun HomeRoute(
             AdaptiveHomePanes(
                 wide = wide,
                 showingDetail = showingDetail,
+                // The current route changes before NavHost finishes drawing the outgoing chat.
+                detailVisible = showingDetail || visibleEntries.any { it.destination.route != "home" },
                 listPane = {
                     Box(Modifier.fillMaxSize()) {
                         if (membershipsLoading) SplashScreen()
@@ -385,7 +429,30 @@ fun HomeRoute(
                     }
                 },
                 detailPane = {
-                    NavHost(nav, startDestination = "home") {
+                    // M3E Expressive page transitions: content blooms in from 0.92 with the default spatial spring
+                    // while fading in; leaving pages settle back with the fast springs, and pop reverses it.
+                    val navMotion = MaterialTheme.motionScheme
+                    NavHost(
+                        nav, startDestination = "home",
+                        enterTransition = {
+                            fadeIn(navMotion.defaultEffectsSpec()) +
+                                scaleIn(navMotion.defaultSpatialSpec(), initialScale = 0.92f) +
+                                slideInHorizontally(navMotion.defaultSpatialSpec()) { it / 5 }
+                        },
+                        exitTransition = {
+                            fadeOut(navMotion.fastEffectsSpec()) +
+                                scaleOut(navMotion.fastSpatialSpec(), targetScale = 0.98f)
+                        },
+                        popEnterTransition = {
+                            fadeIn(navMotion.defaultEffectsSpec()) +
+                                scaleIn(navMotion.defaultSpatialSpec(), initialScale = 0.96f)
+                        },
+                        popExitTransition = {
+                            fadeOut(navMotion.defaultEffectsSpec()) +
+                                scaleOut(navMotion.defaultSpatialSpec(), targetScale = 0.94f) +
+                                slideOutHorizontally(navMotion.defaultSpatialSpec()) { it / 3 }
+                        },
+                    ) {
                         composable("home") {
                             if (wide && !membershipsLoading) Column(Modifier.fillMaxSize().safeDrawingPadding().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 720.dp)) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -428,7 +495,7 @@ fun HomeRoute(
                                 ConnectorsPage(connectors) { catalog ->
                                     Column(Modifier.fillMaxSize()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            TextButton(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.chat_back)) }
+                                            NuphosActionButton(onClick = { nav.popBackStack() }, tone = ActionTone.Chrome) { Text(stringResource(R.string.chat_back)) }
                                             Text(stringResource(R.string.shell_page_connectors), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                                             ConnectedEntry(connectors)
                                         }
@@ -451,7 +518,7 @@ fun HomeRoute(
                 },
             )
             if (openingLink != null || openingNotification != null)
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                M3eLoadingIndicator(Modifier.align(Alignment.Center))
         }
     }
 }
@@ -498,6 +565,8 @@ internal fun HomeScreen(
     // Create team, as iOS's sheet of that name.
     val auth = LocalAuthSession.current
     var showRuntimes by rememberSaveable(user.id, auth.generation, store.workspaceRevision, AiAccess.revision) { mutableStateOf(false) }
+    var runtimesAnchor by remember { mutableStateOf(Rect.Zero) }
+    var accountAnchor by remember { mutableStateOf(Rect.Zero) }
     var showNewBot by remember(auth.generation, store.workspaceRevision, AiAccess.revision) { mutableStateOf(false) }
     var showNewTask by rememberSaveable(auth.generation, store.workspaceRevision, AiAccess.revision) { mutableStateOf(false) }
     var showCreateMenu by remember(auth.generation, store.workspaceRevision, AiAccess.revision) { mutableStateOf(false) }
@@ -619,21 +688,30 @@ internal fun HomeScreen(
     // The lists run under the top bar and the tab bar, which blur them, as iOS's navigation bar and floating tab
     // bar do (NuphosScrollUnder.kt carries the basis).
     val backdrop = rememberNuphosBackdropState()
+    val motionScheme = MaterialTheme.motionScheme
     NuphosScaffold(
         containerColor = canvas,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            HomeNavigationBar(current, unreadTasks, inboxCount, backdrop, canvas, ::selectPage)
+            // The floating section bar steps aside while the keyboard is open, as M3E apps do.
+            AnimatedVisibility(
+                visible = !WindowInsets.isImeVisible,
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.defaultSpatialSpec()) { height -> height / 4 },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { height -> height / 6 },
+            ) {
+                HomeNavigationBar(current, unreadTasks, inboxCount, backdrop, canvas, ::selectPage)
+            }
         },
         topBar = {
             // The Inbox's question is a page of its own, with its own bar, as iOS pushes it over this one.
             if (!(current == HomePage.Inbox && inboxDetail)) CenterAlignedTopAppBar(
                 modifier = Modifier.nuphosBackdropEdgeFade(backdrop, canvas, NuphosFadeEdge.Top),
-                // As iOS (HomeView.swift, #7238): Account sits top-left in its own glass circle and Home has no team
-                // title. The current team is shown and switched in the Account sheet's Team section.
+                // Account sits top-left as an M3E filled tonal icon button and Home has no team title.
+                // The current team is shown and switched in the Account sheet's Team section.
                 navigationIcon = {
                     // TopAppBar keeps a 4dp start inset; 12dp more makes the 16dp outer margin.
-                    Box(Modifier.padding(start = (HomeChromeMetrics.TOP_BAR_HORIZONTAL_MARGIN - 4).dp)) {
+                    Box(Modifier.padding(start = (HomeChromeMetrics.TOP_BAR_HORIZONTAL_MARGIN - 4).dp)
+                        .onGloballyPositioned { accountAnchor = Rect(it.positionOnScreen(), it.size.toSize()) }) {
                         HomeAccountCircle(
                             onClick = { toolbarFocus.clearFocus(); showProfile = true },
                             contentDescription = profileLabel,
@@ -657,7 +735,7 @@ internal fun HomeScreen(
                     // "+" follows its tab (#5825), as on iOS: Tasks makes a Task at once; elsewhere a menu,
                     // with New Group Chat once there is a chat or a Bot, and New Task only on Inbox and Boards.
                     val createsTask = current == HomePage.Agent
-                    // + and monitor share one glass capsule, as iOS's `homeActions` (Account moved top-left in #7238).
+                    // + and monitor share one M3E floating toolbar pill with the bottom bar's shadow.
                     HomeActionsCapsule {
                         Box {
                             HomeActionItem(
@@ -669,32 +747,50 @@ internal fun HomeScreen(
                                 Icon(painterResource(R.drawable.home_toolbar_plus), contentDescription = null,
                                     modifier = Modifier.size(HomeChromeMetrics.ACTION_ICON_SIZE.dp))
                             }
-                            NuphosMenu(expanded = showCreateMenu && canCreate && !createsTask, onDismissRequest = { showCreateMenu = false }) {
-                                NuphosMenuItem(
-                                    text = stringResource(R.string.home_toolbar_new_bot),
-                                    leadingIcon = { Icon(painterResource(R.drawable.home_tab_bots), null, tint = it) },
-                                    // Like New Task, it asks for a runtime when the remembered one is unavailable (#3947).
-                                    onClick = { if (canCreate && !store.creatingBot) { showCreateMenu = false; showNewBot = true } },
-                                    enabled = canCreate && !store.creatingBot,
+                            val createItems = buildList {
+                                add(
+                                    HomeCreateMenuAction(
+                                        text = stringResource(R.string.home_toolbar_new_bot),
+                                        iconRes = R.drawable.home_tab_bots,
+                                        // Like New Task, it asks for a runtime when the remembered one is unavailable (#3947).
+                                        enabled = canCreate && !store.creatingBot,
+                                        onClick = { if (canCreate && !store.creatingBot) { showCreateMenu = false; showNewBot = true } },
+                                    ),
                                 )
-                                if (store.botsList.isNotEmpty()) NuphosMenuItem(
-                                    text = stringResource(R.string.chats_new_group_chat),
-                                    leadingIcon = { Icon(painterResource(R.drawable.home_lucide_users), null, tint = it) },
-                                    onClick = { if (canCreate) { showCreateMenu = false; showNewGroupChat = true } },
-                                    enabled = canCreate,
-                                )
-                                if (current == HomePage.Inbox || current == HomePage.Boards) NuphosMenuItem(
-                                    text = stringResource(R.string.home_toolbar_new_task),
-                                    leadingIcon = { Icon(painterResource(R.drawable.home_tab_tasks), null, tint = it) },
-                                    onClick = { if (canCreate) { showCreateMenu = false; showNewTask = true } },
-                                    enabled = canCreate,
-                                )
+                                if (store.botsList.isNotEmpty()) {
+                                    add(
+                                        HomeCreateMenuAction(
+                                            text = stringResource(R.string.chats_new_group_chat),
+                                            iconRes = R.drawable.home_lucide_users,
+                                            enabled = canCreate,
+                                            onClick = { if (canCreate) { showCreateMenu = false; showNewGroupChat = true } },
+                                        ),
+                                    )
+                                }
+                                if (current == HomePage.Inbox || current == HomePage.Boards) {
+                                    add(
+                                        HomeCreateMenuAction(
+                                            text = stringResource(R.string.home_toolbar_new_task),
+                                            iconRes = R.drawable.home_tab_tasks,
+                                            enabled = canCreate,
+                                            onClick = { if (canCreate) { showCreateMenu = false; showNewTask = true } },
+                                        ),
+                                    )
+                                }
                             }
+                            HomeCreateMenu(
+                                expanded = showCreateMenu && canCreate && !createsTask,
+                                onDismissRequest = { showCreateMenu = false },
+                                items = createItems,
+                            )
                         }
                         HomeActionItem(
                             onClick = { toolbarFocus.clearFocus(); showRuntimes = true },
                             contentDescription = stringResource(R.string.home_toolbar_runtimes),
                             tag = "home-runtimes",
+                            modifier = Modifier.onGloballyPositioned {
+                                runtimesAnchor = Rect(it.positionOnScreen(), it.size.toSize())
+                            },
                         ) {
                             Icon(painterResource(R.drawable.home_toolbar_monitor), contentDescription = null,
                                 modifier = Modifier.size(HomeChromeMetrics.ACTION_ICON_SIZE.dp))
@@ -745,14 +841,29 @@ internal fun HomeScreen(
             } else if (unavailablePage) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(chrome).padding(24.dp), verticalArrangement = Arrangement.Center) {
                     Text(stringResource(R.string.shell_page_gone), style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = { page = HomePage.Agent.route }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.shell_back_to_tasks)) }
+                    NuphosActionButton(tone = ActionTone.Primary, onClick = { page = HomePage.Agent.route }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.shell_back_to_tasks)) }
                 }
             } else {
-                AnimatedContent(current, modifier = Modifier.weight(1f), label = "page") { dest ->
+                AnimatedContent(
+                    targetState = current,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        val forward = HOME_TABS.indexOf(targetState) >= HOME_TABS.indexOf(initialState)
+                        val slideIn = slideInHorizontally(motionScheme.defaultSpatialSpec()) { width ->
+                            if (forward) width / 12 else -width / 12
+                        }
+                        val slideOut = slideOutHorizontally(motionScheme.fastSpatialSpec()) { width ->
+                            if (forward) -width / 16 else width / 16
+                        }
+                        (fadeIn(motionScheme.defaultEffectsSpec()) + slideIn) togetherWith
+                            (fadeOut(motionScheme.fastEffectsSpec()) + slideOut)
+                    },
+                    label = "page",
+                ) { dest ->
                     when (dest) {
-                        HomePage.Chats -> ai.nuphos.android.ui.chats.ChatsPage(nav, selectedSessionId, active = listVisible)
+                        HomePage.Chats -> ai.nuphos.android.ui.chats.ChatsPage(nav, selectedSessionId.takeIf { wide }, active = listVisible)
                         HomePage.Agent -> CompositionLocalProvider(LocalNewTaskRequest provides { showNewTask = true }) {
-                            AgentPage(nav = nav, selectedSessionId = selectedSessionId)
+                            AgentPage(nav = nav, selectedSessionId = selectedSessionId.takeIf { wide })
                         }
                         HomePage.Inbox -> {
                             val consent = AiAccess.revision
@@ -819,26 +930,52 @@ internal fun HomeScreen(
     if (showNewTask && auth.aiAllowed) NewTaskSheet(nav, voiceRequest = sheetVoice) { showNewTask = false; sheetVoice = 0 }
     if (showRuntimes) {
         var addingComputer by remember { mutableStateOf(false) }
-        // iOS's plain `.sheet` on the canvas: no grabber, starting right under the status bar.
-        ModalBottomSheet(onDismissRequest = { showRuntimes = false; store.refreshRuntimes() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            modifier = Modifier.statusBarsPadding(), dragHandle = null, containerColor = MaterialTheme.colorScheme.background) {
-            // The inline bar (HomeView.swift, RuntimesPage.swift): the title centred, 17 semibold, Close (`x`) as the
-            // cancellation action and Add computer (`plus`) as the primary action, both 16dp Lucide glyphs.
-            NuphosSheetHeader(
-                title = stringResource(R.string.home_toolbar_runtimes),
-                leading = {
-                    NuphosCloseButton(onClick = { showRuntimes = false; store.refreshRuntimes() }, contentDescription = stringResource(R.string.home_toolbar_close_workspace),
-                        modifier = Modifier.testTag("home-runtimes-close"))
-                },
-                actions = {
-                    // As iOS: only with a team, and here only where the connect flow can open.
+        // Anchored M3E floating modal dialog directly covering the top bar:
+        // original top-right "Computers" button morphs in place into `×`, with `+` symmetric on the left.
+        NuphosFloatingDialog(
+            onDismissRequest = { showRuntimes = false; store.refreshRuntimes() },
+            modifier = Modifier.testTag("home-runtimes-dialog"),
+            anchorBoundsInScreen = runtimesAnchor,
+            anchorAlignment = NuphosFloatingAnchor.TopEnd,
+            closeContentDescription = stringResource(R.string.home_toolbar_close_workspace),
+            closeTestTag = "home-runtimes-close",
+            sourceIcon = { tint ->
+                Icon(
+                    painterResource(R.drawable.home_toolbar_monitor),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(HomeChromeMetrics.ACTION_ICON_SIZE.dp),
+                )
+            },
+            headerContent = {
+                Box(Modifier.fillMaxSize()) {
                     if (store.selectedTeam != null && auth.aiAllowed) {
-                        NuphosAddButton(onClick = { addingComputer = true }, contentDescription = stringResource(R.string.home_toolbar_add_computer),
-                            modifier = Modifier.testTag("home-runtimes-add"))
+                        NuphosAddButton(
+                            onClick = { addingComputer = true },
+                            contentDescription = stringResource(R.string.home_toolbar_add_computer),
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = ai.nuphos.android.ui.components.NuphosFloatingDialogDefaults.HeaderActionStartPadding)
+                                .testTag("home-runtimes-add"),
+                        )
                     }
-                },
-            )
-            ai.nuphos.android.ui.agent.RuntimesPage(connecting = addingComputer, onConnectDone = { addingComputer = false })
+                    Text(
+                        text = stringResource(R.string.home_toolbar_runtimes),
+                        style = IosText.headline,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 72.dp)
+                            .semantics { heading() },
+                    )
+                }
+            },
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                ai.nuphos.android.ui.agent.RuntimesPage(connecting = addingComputer, onConnectDone = { addingComputer = false })
+            }
         }
     }
     if (showInvitations) InvitationsSheet(invitations) { showInvitations = false }
@@ -856,6 +993,8 @@ internal fun HomeScreen(
             hasTeams = store.teams.isNotEmpty(),
             membersPage = membersPage,
             onMembersClosed = reloadTeams,
+            floatingAnchor = accountAnchor,
+            floatingIcon = { NuphosAvatar(user, size = HomeChromeMetrics.ACCOUNT_AVATAR_SIZE.dp) },
         )
     }
 }
@@ -866,26 +1005,27 @@ internal fun HomeScreen(
  */
 internal object HomeChromeMetrics {
     const val TOP_BAR_HORIZONTAL_MARGIN = 16
-    /** The 44pt glass capsules plus a 4dp gap above and below, so they sit right under the status bar as on iOS. */
+    /** Top chrome keeps its original 52dp bar, 44dp actions capsule and 44dp account circle. */
     const val TOP_BAR_HEIGHT = 52
-    /** + and monitor in the actions capsule: 44 square, so each pressed state is a full circle. */
+    /** + and monitor in the actions capsule: 44dp square each, so a pressed state is a full circle. */
     const val ACTION_ITEM_WIDTH = 44
     const val ACTION_ITEM_HEIGHT = 44
-    /** Account's glass circle, top-left. */
+    /** Account's filled tonal icon button, top-left. */
     const val ACCOUNT_CIRCLE_SIZE = 44
-    /** The floating tab capsule: 4 tabs of 88 + 4dp padding each side = 360dp wide, 60dp tall; narrower screens share what there is. */
-    const val TAB_BAR_WIDTH = 360
-    const val TAB_BAR_MARGIN = 12
-    const val TAB_BAR_HEIGHT = 60
+    /** The M3 Expressive compact icon-only floating navigation pill: 52dp tall, 4dp padding, 4dp gaps, 16dp from screen edge, 0dp shadow. */
+    const val TAB_BAR_HEIGHT = 52
     const val TAB_BAR_PADDING = 4
+    const val TAB_BAR_VERTICAL_PADDING = 4
+    const val TAB_BAR_ITEM_GAP = 4
+    const val TAB_BAR_ITEM_WIDTH = 68
+    const val TAB_BAR_ITEM_HEIGHT = 44
+    const val TAB_BAR_SCREEN_OFFSET = 16
+    const val TAB_ICON_LABEL_SPACING = 0
     /** How much of the canvas washes over the blurred content behind the bars (`.regularMaterial` is about this opaque). */
     const val BAR_TINT_ALPHA = 0.72f
-    /** Tab labels are 10pt on the iOS 26 tab bar. */
-    const val TAB_LABEL_SIZE = 10
-    const val TAB_ICON_LABEL_SPACING = 2
     const val ACTION_ICON_SIZE = 16
     const val ACCOUNT_AVATAR_SIZE = 24
-    const val TAB_ICON_SIZE = 24
+    const val TAB_ICON_SIZE = 23
 }
 
 /** Its argument is not "id", which names the open conversation to the lists. */
@@ -893,6 +1033,7 @@ private const val BOARD_ROUTE = "board/{boardId}"
 
 private val HOME_TABS = listOf(HomePage.Chats, HomePage.Agent, HomePage.Inbox, HomePage.Boards)
 
+/** Original Nuphos bottom-bar vector drawables kept on top of the M3E floating navigation pill. */
 @get:DrawableRes
 private val HomePage.tabIconRes: Int
     get() = when (this) {
@@ -902,85 +1043,254 @@ private val HomePage.tabIconRes: Int
         HomePage.Boards -> R.drawable.home_tab_boards
     }
 
-/** Account top-left: a 44 glass circle, as iOS's `accountButton` in `.glass(in: Circle())`. */
+private data class HomeCreateMenuAction(
+    val text: String,
+    @param:DrawableRes val iconRes: Int,
+    val enabled: Boolean,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Material 3 Expressive floating capsule menu (`fab-menu`) for the Home "+" action.
+ * Renders independent pill buttons directly below the trailing edge of the `[+ | 电脑]` capsule
+ * with no outer tray box, staggered enter/exit via [MaterialTheme.motionScheme]'s spatial and
+ * effects specs, and subtle press scale feedback.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HomeCreateMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    items: List<HomeCreateMenuAction>,
+) {
+    val visible = remember { MutableTransitionState(false) }
+    visible.targetState = expanded
+    if ((!visible.currentState && !visible.targetState) || items.isEmpty()) return
+
+    val isDark = LocalDarkTheme.current
+    val motionScheme = MaterialTheme.motionScheme
+    val density = LocalDensity.current
+    val shadowInset = ai.nuphos.android.ui.components.NuphosMenuDefaults.ShadowInset
+    var menuTransformOrigin by remember { mutableStateOf(TransformOrigin(1f, 0f)) }
+
+    val positionProvider = remember(density) {
+        val insetPx = with(density) { shadowInset.roundToPx() }
+        val gapPx = with(density) { 10.dp.roundToPx() }
+        val marginPx = with(density) { HomeChromeMetrics.TOP_BAR_HORIZONTAL_MARGIN.dp.roundToPx() }
+        val siblingWidthPx = with(density) { HomeChromeMetrics.ACTION_ITEM_WIDTH.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val ltr = layoutDirection == LayoutDirection.Ltr
+                val menuWidth = (popupContentSize.width - 2 * insetPx).coerceAtLeast(1)
+                val menuHeight = (popupContentSize.height - 2 * insetPx).coerceAtLeast(1)
+                val desiredX = if (ltr) {
+                    anchorBounds.right + siblingWidthPx - menuWidth
+                } else {
+                    anchorBounds.left - siblingWidthPx
+                }
+                val x = desiredX.coerceIn(
+                    marginPx,
+                    (windowSize.width - marginPx - menuWidth).coerceAtLeast(marginPx),
+                )
+                val belowY = anchorBounds.bottom + gapPx
+                val aboveY = anchorBounds.top - gapPx - menuHeight
+                val y = if (belowY + menuHeight <= windowSize.height - marginPx || aboveY < marginPx) {
+                    belowY
+                } else {
+                    aboveY
+                }
+                val anchorCenterX = anchorBounds.left + anchorBounds.width / 2f
+                val pivotX = ((anchorCenterX - x) / menuWidth).coerceIn(0f, 1f)
+                val pivotY = if (y >= anchorBounds.bottom) 0f else 1f
+                menuTransformOrigin = TransformOrigin(pivotX, pivotY)
+                return IntOffset(x - insetPx, y - insetPx)
+            }
+        }
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true, clippingEnabled = false),
+    ) {
+        AnimatedVisibility(
+            visibleState = visible,
+            enter = fadeIn(motionScheme.fastEffectsSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()),
+            label = "home-create-fab-menu",
+        ) {
+            Column(
+                modifier = Modifier.padding(shadowInset),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items.forEachIndexed { index, action ->
+                    val spatialSpec = motionScheme.fastSpatialSpec<Float>()
+                    val effectsSpec = motionScheme.fastEffectsSpec<Float>()
+                    val itemAlpha = remember { Animatable(0f) }
+                    val itemScale = remember { Animatable(0.86f) }
+                    val itemOffsetY = remember { Animatable(with(density) { -12.dp.toPx() }) }
+                    LaunchedEffect(expanded) {
+                        if (expanded) {
+                            if (index > 0) delay(index * 35L)
+                            launch { itemAlpha.animateTo(1f, effectsSpec) }
+                            launch { itemScale.animateTo(1f, spatialSpec) }
+                            launch { itemOffsetY.animateTo(0f, spatialSpec) }
+                        } else {
+                            launch { itemAlpha.animateTo(0f, effectsSpec) }
+                            launch { itemScale.animateTo(0.9f, spatialSpec) }
+                            launch { itemOffsetY.animateTo(with(density) { -8.dp.toPx() }, spatialSpec) }
+                        }
+                    }
+                    val isPrimary = index == 0
+                    val containerColor = when {
+                        isPrimary -> MaterialTheme.colorScheme.tertiaryContainer
+                        isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        else -> MaterialTheme.colorScheme.surfaceContainer
+                    }
+                    val contentColor = if (isPrimary) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                    val rimColor = if (isPrimary) {
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = if (isDark) 0.35f else 0.18f)
+                    } else {
+                        ai.nuphos.android.ui.components.NuphosMenuDefaults.rimColor()
+                    }
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (pressed && action.enabled) 0.95f else 1f,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "home-create-pill-scale-$index",
+                    )
+                    Surface(
+                        onClick = action.onClick,
+                        enabled = action.enabled,
+                        interactionSource = interactionSource,
+                        shape = CircleShape,
+                        color = containerColor,
+                        contentColor = contentColor,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .widthIn(min = 152.dp)
+                            .heightIn(min = 48.dp)
+                            .graphicsLayer {
+                                alpha = itemAlpha.value
+                                scaleX = itemScale.value * pressScale
+                                scaleY = itemScale.value * pressScale
+                                translationY = itemOffsetY.value
+                                transformOrigin = menuTransformOrigin
+                            }
+                            .nuphosMenuShadow(
+                                fillColor = containerColor,
+                                rimColor = rimColor,
+                                isDark = isDark,
+                                pill = true,
+                            )
+                            .semantics { role = Role.Button },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .alpha(if (action.enabled) 1f else 0.38f)
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(action.iconRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Text(
+                                text = action.text,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp),
+                                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Account top-left: an M3E filled tonal icon button (48dp, circle that morphs towards the small shape on press). */
 @Composable
 private fun HomeAccountCircle(
     onClick: () -> Unit,
     contentDescription: String,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
         modifier = Modifier
             .size(HomeChromeMetrics.ACCOUNT_CIRCLE_SIZE.dp)
-            .homeGlassShadow(),
-        shape = CircleShape,
-        color = IosColor.raised,
-        border = homeGlassRim(),
+            .testTag("home-account")
+            .semantics { this.contentDescription = contentDescription },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = NuphosIconButtonDefaults.containerColor(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .testTag("home-account")
-                .semantics { this.contentDescription = contentDescription }
-                .clickable(role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { content() }
+        content()
     }
 }
 
-/** The 1dp light rim on iOS 26's Liquid Glass edge: white in light mode, 16% white over the raised fill in dark. */
-@Composable
-private fun homeGlassRim(): BorderStroke =
-    BorderStroke(1.dp, if (LocalDarkTheme.current) Color.White.copy(alpha = 0.16f) else Color.White)
-
-/** The raised fill and soft drop shadow standing in for iOS 26's Liquid Glass capsules. */
-private fun Modifier.homeGlassShadow(): Modifier = shadow(
-    elevation = 8.dp,
-    shape = CircleShape,
-    ambientColor = Color.Black.copy(alpha = 0.08f),
-    spotColor = Color.Black.copy(alpha = 0.12f),
-)
-
-/** iOS `homeActions` in one glass capsule, 44dp tall: + and monitor side by side. */
+/**
+ * Home's + and runtimes actions in one M3E-styled tonal pill: shared tonal fill with
+ * `onSurface` icons, borderless, matching Home's account circle and all inner top-bar tonal controls.
+ */
 @Composable
 private fun HomeActionsCapsule(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier
             .height(HomeChromeMetrics.ACTION_ITEM_HEIGHT.dp)
-            .homeGlassShadow()
             .testTag("home-actions-capsule"),
         shape = CircleShape,
-        color = IosColor.raised,
+        color = NuphosIconButtonDefaults.containerColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = homeGlassRim(),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) { content() }
     }
 }
 
-/** One 44 square in the actions capsule, so its pressed state is a full circle. */
+/** One 44dp icon button inside the floating toolbar, with the M3E shape-morph press. */
 @Composable
 private fun HomeActionItem(
     onClick: () -> Unit,
     contentDescription: String,
     tag: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val tint = MaterialTheme.colorScheme.onSurface
-    Box(
-        modifier = Modifier
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = modifier
             .size(HomeChromeMetrics.ACTION_ITEM_WIDTH.dp, HomeChromeMetrics.ACTION_ITEM_HEIGHT.dp)
-            .clip(CircleShape)
             .testTag(tag)
-            .semantics { this.contentDescription = contentDescription }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .semantics { this.contentDescription = contentDescription },
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        ),
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (enabled) tint else tint.copy(alpha = 0.38f)) {
-            content()
-        }
+        content()
     }
 }
 
@@ -989,6 +1299,7 @@ private fun HomeTabIcon(
     destination: HomePage,
     unreadTasks: Int,
     inboxCount: Int,
+    selected: Boolean,
 ) {
     val count = when (destination) {
         HomePage.Agent -> unreadTasks
@@ -1022,22 +1333,44 @@ private fun HomeTabIcon(
             }
         },
     ) {
+        val motionScheme = MaterialTheme.motionScheme
+        val iconTint by animateColorAsState(
+            targetValue = if (selected) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            animationSpec = motionScheme.fastEffectsSpec(),
+            label = "tab-icon-tint",
+        )
+        val iconScale by animateFloatAsState(
+            targetValue = if (selected) 1f else 0.96f,
+            animationSpec = motionScheme.fastSpatialSpec(),
+            label = "tab-icon-scale",
+        )
         Icon(
             painterResource(destination.tabIconRes),
             contentDescription = null,
-            modifier = Modifier.size(HomeChromeMetrics.TAB_ICON_SIZE.dp),
+            tint = iconTint,
+            modifier = Modifier
+                .size(HomeChromeMetrics.TAB_ICON_SIZE.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
         )
     }
 }
 
 @Composable
 private fun HomeTabLabel(destination: HomePage, selected: Boolean) {
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "tab-label-color",
+    )
     // The onboarding tour's tab name, which can be shorter than the page title (French).
     Text(
         text = stringResource(if (destination == HomePage.Inbox) R.string.onboarding_app_tab_inbox else destination.label),
-        fontSize = HomeChromeMetrics.TAB_LABEL_SIZE.sp,
-        lineHeight = (HomeChromeMetrics.TAB_LABEL_SIZE + 2).sp,
+        style = MaterialTheme.typography.labelMedium,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = labelColor,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
@@ -1045,8 +1378,11 @@ private fun HomeTabLabel(destination: HomePage, selected: Boolean) {
 }
 
 /**
- * iOS 26's floating tab bar: a raised capsule up to 360 by 60 centred above the system navigation bar,
- * its tabs equally wide, the selected one on a full-height pill.
+ * Material 3 Expressive floating navigation pill. The container follows the M3E floating toolbar:
+ * a fully rounded surfaceContainer pill 64dp tall with no shadow, 8dp horizontal padding, 4dp item gaps
+ * and 16dp from the screen edge above the system navigation inset, with the full-width scroll edge
+ * fade behind it. Each tab keeps the original Nuphos 24dp vector icon and labelMedium label; a single
+ * sliding tertiaryContainer pill moves across tabs using [MaterialTheme.motionScheme]'s spatial spring.
  */
 @Composable
 private fun HomeNavigationBar(
@@ -1057,55 +1393,91 @@ private fun HomeNavigationBar(
     canvas: Color,
     onSelect: (HomePage) -> Unit,
 ) {
-    // On the iOS 26 dark tab bar the selected pill is darker than the capsule (measured on a simulator capture:
-    // about #242422 on #3a3a38), not lighter; light mode keeps the 8% label-colour wash.
-    val selectedPill = if (LocalDarkTheme.current) Color.Black.copy(alpha = 0.38f)
-    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val motionScheme = MaterialTheme.motionScheme
+    val selectedIndex = HOME_TABS.indexOf(current).coerceAtLeast(0)
+    val itemWidth = HomeChromeMetrics.TAB_BAR_ITEM_WIDTH.dp
+    val itemGap = HomeChromeMetrics.TAB_BAR_ITEM_GAP.dp
+    val indicatorOffset by animateDpAsState(
+        targetValue = (itemWidth + itemGap) * selectedIndex,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "tab-indicator-offset",
+    )
     Box(
         Modifier
             .fillMaxWidth()
-            // The content is blurred and fades out towards the bottom edge under the floating capsule, as iOS's
-            // bottom scroll edge effect does.
+            // The full-width scroll edge fade: content scrolled under the pill is blurred and washed from
+            // the bottom edge upward, so the floating pill always sits over a clean, shadowed edge.
             .nuphosBackdropEdgeFade(backdrop, canvas, NuphosFadeEdge.Bottom)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(top = 8.dp),
+            .padding(
+                horizontal = HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET.dp,
+                vertical = HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET.dp,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
-                .padding(horizontal = HomeChromeMetrics.TAB_BAR_MARGIN.dp)
-                .widthIn(max = HomeChromeMetrics.TAB_BAR_WIDTH.dp)
-                .fillMaxWidth()
                 .height(HomeChromeMetrics.TAB_BAR_HEIGHT.dp)
-                .homeGlassShadow()
-                .nuphosBackdropGlass(backdrop, IosColor.raised.copy(alpha = HomeChromeMetrics.BAR_TINT_ALPHA), CircleShape)
                 .testTag("home-navigation-bar"),
             shape = CircleShape,
-            color = Color.Transparent,
-            border = homeGlassRim(),
+            // The shared chrome fill: the same grey as every top-bar button and the chat composer.
+            color = ai.nuphos.android.ui.components.NuphosChromeDefaults.containerColor(),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            Row(
+            Box(
                 Modifier
-                    .padding(HomeChromeMetrics.TAB_BAR_PADDING.dp)
-                    .selectableGroup(),
+                    .fillMaxHeight()
+                    .padding(
+                        horizontal = HomeChromeMetrics.TAB_BAR_PADDING.dp,
+                        vertical = HomeChromeMetrics.TAB_BAR_VERTICAL_PADDING.dp,
+                    ),
             ) {
-                HOME_TABS.forEach { destination ->
-                    val selected = current == destination
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(if (selected) selectedPill else Color.Transparent)
-                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(destination) })
-                            .testTag("home-tab-${destination.route}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(HomeChromeMetrics.TAB_ICON_LABEL_SPACING.dp, Alignment.CenterVertically),
-                    ) {
-                        // iOS 26 draws every tab in the label colour; only the pill and weight mark the selected one.
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                            HomeTabIcon(destination, unreadTasks, inboxCount)
-                            HomeTabLabel(destination, selected)
+                Box(
+                    Modifier
+                        .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape),
+                )
+                Row(
+                    Modifier
+                        .fillMaxHeight()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(itemGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HOME_TABS.forEach { destination ->
+                        val selected = current == destination
+                        val tabLabel = stringResource(if (destination == HomePage.Inbox) R.string.onboarding_app_tab_inbox else destination.label)
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.94f else 1f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                            label = "tab-press-scale",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(itemWidth)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .clip(CircleShape)
+                                .selectable(
+                                    selected = selected,
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onClick = { onSelect(destination) },
+                                )
+                                .semantics { contentDescription = tabLabel }
+                                .testTag("home-tab-${destination.route}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HomeTabIcon(destination, unreadTasks, inboxCount, selected)
                         }
                     }
                 }
@@ -1128,6 +1500,7 @@ internal val HomePage.label: Int get() = when (this) {
 internal fun AdaptiveHomePanes(
     wide: Boolean,
     showingDetail: Boolean,
+    detailVisible: Boolean = showingDetail,
     listPane: @Composable () -> Unit,
     detailPane: @Composable () -> Unit,
 ) {
@@ -1136,12 +1509,41 @@ internal fun AdaptiveHomePanes(
         horizontalPartitionSpacerSize = 1.dp,
         defaultPanePreferredWidth = 320.dp,
     )
+    // Keep NavHost in the primary pane across resizes. On phones the list is the
+    // backdrop of the same pane, so popping can reveal it while the chat exits.
+    val list = remember { movableContentOf<@Composable () -> Unit> { it() } }
     val panes = ThreePaneScaffoldValue(
-        primary = if (wide || showingDetail) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
-        secondary = if (wide || !showingDetail) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
+        primary = PaneAdaptedValue.Expanded,
+        secondary = if (wide) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
         tertiary = PaneAdaptedValue.Hidden,
     )
-    // Keep the single NavHost composed even when its pane is hidden.
     ListDetailPaneScaffold(directive = directive, value = panes,
-        listPane = { listPane() }, detailPane = { detailPane() })
+        listPane = { if (wide) list(listPane) },
+        detailPane = {
+            Box(Modifier.fillMaxSize()) {
+                if (!wide) {
+                    val listIndicationActive = remember { mutableStateOf(!showingDetail) }
+                    SideEffect { listIndicationActive.value = !showingDetail }
+                    val scale by animateFloatAsState(
+                        if (showingDetail) 0.96f else 1f,
+                        MaterialTheme.motionScheme.defaultSpatialSpec(), label = "home-return",
+                    )
+                    Box(Modifier.placePane(!showingDetail).graphicsLayer { scaleX = scale; scaleY = scale }) {
+                        CompositionLocalProvider(LocalIndicationActive provides listIndicationActive) {
+                            list(listPane)
+                        }
+                    }
+                }
+                Box(Modifier.placePane(wide || detailVisible)) { detailPane() }
+            }
+        },
+    )
+}
+
+// Unplaced panes keep their navigation and draft state without intercepting input.
+private fun Modifier.placePane(visible: Boolean) = layout { measurable, constraints ->
+    val pane = measurable.measure(constraints)
+    layout(pane.width, pane.height) {
+        if (visible) pane.place(0, 0)
+    }
 }

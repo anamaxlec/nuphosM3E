@@ -1,38 +1,44 @@
 package ai.nuphos.android.ui.components
 
-import ai.nuphos.android.ui.theme.NuphosTheme
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.progressSemantics
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private const val SPOKES = 8
+/** Native Material 3 Expressive morphing [LoadingIndicator] replacing legacy spinners across the app. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun M3eLoadingIndicator(
+    modifier: Modifier = Modifier,
+    size: Dp = 28.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    LoadingIndicator(
+        modifier = modifier.size(size),
+        color = color,
+    )
+}
 
-/** iOS's `ProgressView()` in the muted colour: eight spokes at 20dp, the brightest one going round. */
+/** Expressive morphing loading indicator in a compact `24.dp` slot. */
 @Composable
 internal fun NuphosSpinner(modifier: Modifier = Modifier) {
-    val color = NuphosTheme.colors.textTertiary
-    val turn by rememberInfiniteTransition(label = "spinner").animateFloat(0f, SPOKES.toFloat(),
-        infiniteRepeatable(tween(800, easing = LinearEasing)), label = "spinner-turn")
-    Canvas(modifier.progressSemantics().size(20.dp)) {
-        val lead = turn.toInt() % SPOKES
-        repeat(SPOKES) { spoke ->
-            val behind = (lead - spoke + SPOKES) % SPOKES
-            rotate(spoke * 360f / SPOKES) {
-                drawLine(color.copy(alpha = color.alpha * (1f - behind * 0.1f)), Offset(center.x, size.height * 0.06f),
-                    Offset(center.x, size.height * 0.3f), strokeWidth = size.width * 0.12f, cap = StrokeCap.Round)
-            }
-        }
-    }
+    M3eLoadingIndicator(
+        modifier = modifier,
+        size = 24.dp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Keep measured download progress determinate. Other operations have no reported fraction. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun M3eLinearProgress(modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
+    if (progress == null) LinearWavyProgressIndicator(modifier = modifier)
+    else LinearWavyProgressIndicator(progress = progress, modifier = modifier)
 }

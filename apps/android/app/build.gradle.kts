@@ -84,6 +84,12 @@ android {
                 "proguard-rules.pro"
             )
         }
+        create("sideload") {
+            initWith(getByName("release"))
+            // Sign the optimized APK offline with the fork's dedicated release certificate.
+            signingConfig = null
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -111,6 +117,14 @@ android {
     if (runtimeExecutables) {
         // The runtime execs these files from nativeLibraryDir, so they must be extracted at install (#6349).
         packaging.jniLibs.useLegacyPackaging = true
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("sideload")) { variant ->
+    variant.applicationId.set("io.github.anamaxlec.nuphosm3e")
+    variant.outputs.forEach { output ->
+        output.versionCode.set(providers.gradleProperty("nuphosVersionCode").map { it.toInt() }.orElse(17))
+        output.versionName.set(providers.gradleProperty("nuphosVersionName").orElse("1.1.6"))
     }
 }
 

@@ -1,5 +1,8 @@
 package ai.nuphos.android.desktop
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.BackHand
@@ -182,9 +185,9 @@ private fun DesktopScreen(
             }
         }
         if (phase == DesktopSession.Phase.Failed) {
-            OutlinedButton(onClick = { recovery.reset(); video = false; desktop.retry() }) { Text(stringResource(R.string.try_again)) }
+            NuphosActionButton(onClick = { recovery.reset(); video = false; desktop.retry() }) { Text(stringResource(R.string.try_again)) }
         }
-        Button(onClick = {
+        NuphosActionButton(tone = ActionTone.Primary, onClick = {
             desktop.stop()
             onTakeOver()
         }, enabled = phase == DesktopSession.Phase.Live) { Text(stringResource(R.string.shell_desktop_take_over)) }
@@ -237,10 +240,10 @@ private fun DesktopScreen(
             }
             val status: @Composable () -> Unit = {
                 when (phase) {
-                    DesktopSession.Phase.Connecting -> CircularProgressIndicator(Modifier.size(24.dp))
+                    DesktopSession.Phase.Connecting -> M3eLoadingIndicator(size = 24.dp)
                     DesktopSession.Phase.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(desktop.error ?: stringResource(R.string.shell_desktop_failed), color = Color.White)
-                        TextButton(onClick = { recovery.reset(); video = false; desktop.retry() }) {
+                        NuphosActionButton(onClick = { recovery.reset(); video = false; desktop.retry() }) {
                             Text(stringResource(R.string.try_again))
                         }
                     }

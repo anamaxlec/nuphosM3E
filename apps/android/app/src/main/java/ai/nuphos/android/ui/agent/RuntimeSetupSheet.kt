@@ -1,6 +1,20 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.res.stringResource
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -34,8 +48,12 @@ import ai.nuphos.android.data.RuntimeLoginStep
 import ai.nuphos.android.data.runtimeHttpsUrl
 import ai.nuphos.android.data.validRuntimeAnswer
 import ai.nuphos.android.session.RuntimeRemoval
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAlert
+import ai.nuphos.android.ui.components.NuphosAlertDialog
+import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosSecondaryButton
+import ai.nuphos.android.ui.components.NuphosTextField
 import ai.nuphos.android.ui.components.RuntimeMark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -56,12 +74,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.testTag
 import ai.nuphos.android.session.RuntimeSetupStore
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RuntimeSetupSheet(store: RuntimeSetupStore, onDismiss: () -> Unit,
     launchBrowser: ((String) -> Unit)? = null,
     quotas: Map<String, ai.nuphos.android.data.RuntimeQuota> = emptyMap(),
-    initialManaging: Boolean = false, initialSignInRuntimeId: String? = null, inventoryMode: Boolean = false, devices: List<ai.nuphos.android.data.RuntimeDevice> = emptyList(),
+    initialManaging: Boolean = false, initialSignInRuntimeId: String? = null, initialRuntime: AgentRuntime? = null,
+    inventoryMode: Boolean = false, devices: List<ai.nuphos.android.data.RuntimeDevice> = emptyList(),
     dismissEnabled: Boolean = true, externalError: String? = null, onConnected: (() -> Unit)? = null,
     onRemove: (suspend (AgentRuntime) -> Unit)? = null, onRemoved: (() -> Unit)? = null) {
     var code by remember { mutableStateOf("") }
@@ -101,71 +120,109 @@ fun RuntimeSetupSheet(store: RuntimeSetupStore, onDismiss: () -> Unit,
     }
     LaunchedEffect(store.signInRuntime?.id, state.attempt?.attemptId, state.attempt?.state, state.attempt?.step, state.attempt?.codeSubmitted, state.attemptMismatch, selection.selectedId, selection.selected?.provider, selection.selected?.status, selection.selected?.kind) { code = ""; browserError = false }
     val canDismiss = dismissEnabled && !removing
-    ModalBottomSheet(containerColor = MaterialTheme.colorScheme.background, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = { if (canDismiss) dismiss() }, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss, securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).fillMaxHeight()) {
-            val signInTitle = store.signInRuntime?.takeIf { detail == null && (initialSignInRuntimeId != null || inventoryMode) }?.label
+    val pickerSheet = !inventoryMode && initialSignInRuntimeId == null
+    // Use a stable height for the runtime picker so catalog refreshes and group toggles never
+    // trigger a jarring two-stage card jump; sign-in sheets keep compact content-hugging height
+    // with the known runtime rendered immediately on frame 0.
+    NuphosFloatingSheet(
+        containerColor = MaterialTheme.colorScheme.background,
+        heightFraction = if (pickerSheet) 0.78f else null,
+        onDismissRequest = { if (canDismiss) dismiss() },
+        dismissOnBackPress = canDismiss,
+        secure = true,
+    ) { dismissSheet ->
+        val dismiss = dismissSheet
+        val pageRank = when {
+            detail != null -> 2
+            managing -> 1
+            else -> 0
+        }
+        val previewSignIn = store.signInRuntime ?: initialRuntime?.takeIf { pendingSignIn == it.id }
+        Column(Modifier.fillMaxWidth().then(if (pickerSheet) Modifier.fillMaxHeight() else Modifier)) {
+            val signInTitle = previewSignIn?.takeIf { detail == null && (initialSignInRuntimeId != null || inventoryMode) }?.label
             RuntimePickerHeader(title = signInTitle ?: stringResource(if (detail != null) R.string.agent_runtime_details else if (managing) R.string.agent_manage_runtimes else R.string.agent_choose_runtime), enabled = canDismiss, onClose = { if (canDismiss) dismiss() })
             HorizontalDivider()
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            externalError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (detail != null) {
-                RuntimeDetailPage(detail, quotas[detail.runtimeId], onBack = { if (inventoryMode) onDismiss() else detailId = null }, onSignIn = {
-                    if (store.focusSignIn(detail.runtimeId)) { detailId = null; managing = true }
-                })
-            } else {
-                if (!managing) Text(stringResource(R.string.agent_for_new_tasks),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (managing && !inventoryMode && initialSignInRuntimeId == null) TextButton(onClick = { code = ""; browserError = false; store.clearSignInFocus(); managing = false }) { Text(stringResource(R.string.agent_back_to_runtimes)) }
-
-                }
-                state.error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                    if (managing && !state.catalogLoaded) TextButton(onClick = store::refresh, enabled = !state.busy) {
-                        Text(stringResource(R.string.agent_retry_runtime_list))
-                    }
-                }
-                state.message?.let { Text(it) }
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (selection.reselectionRequired) Text(stringResource(R.string.agent_reselect_runtime))
-                if (!managing) {
-                    val ready = selection.catalog.filter { it.selectable && it.local?.online != false && quotas[it.id]?.needsSignIn != true }
-                    RuntimeChoiceList(ready, selection.selectedId, quotas,
-                        enabled = !state.busy && state.catalogLoaded, devices = devices,
-                        onDetail = { runtime -> detailId = runtime.id },
-                        onSelect = { runtime -> code = ""; store.select(runtime.id); if (store.selection.selectedId == runtime.id && store.selection.valid) onDismiss() })
-                    if (state.catalogLoaded && ready.isEmpty()) Text(stringResource(R.string.agent_no_available_runtimes))
-                    TextButton(onClick = { code = ""; browserError = false; managing = true }) { Text(stringResource(R.string.agent_manage_computers_runtimes)) }
-                    OutlinedButton(onClick = { store.refresh() }, enabled = !state.busy) { Text(stringResource(R.string.agent_refresh_runtimes)) }
-                } else {
-                    val signIn = store.signInRuntime
-                    if (!inventoryMode && initialSignInRuntimeId == null) OutlinedButton(onClick = { code = ""; browserError = false; store.clearSignInFocus(); managing = false }) { Text(stringResource(R.string.agent_change_runtime)) }
-                    if (store.canSignIn && signIn != null) {
-                        RuntimeSignIn(store, signIn, quotas[signIn.id]?.needsSignIn == true, code, { code = it }, browserError, onOpen = { attemptId, url ->
-                            val currentUrl = store.authorizationUrlFor(attemptId)
-                            if (currentUrl != null && currentUrl == url && runtimeHttpsUrl(currentUrl)) {
-                                try { if (launchBrowser != null) launchBrowser(url) else CustomTabsIntent.Builder().setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(context, Uri.parse(url)) }
-                                catch (_: ActivityNotFoundException) { browserError = true }
-                            }
-                        }, onDone = { code = ""; (latestConnected ?: onDismiss)() },
-                            removing = removing,
-                            onRemovingChange = { removing = it },
-                            onRemove = onRemove?.let { remove -> ({ remove(signIn) }) },
-                            onRemoved = onRemoved ?: onDismiss)
+            AnimatedContent(
+                targetState = pageRank,
+                modifier = if (pickerSheet) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    val slideFraction = 6
+                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { if (forward) it / slideFraction else -it / slideFraction })
+                        .togetherWith(
+                            fadeOut(tween(120, easing = FastOutLinearInEasing)) +
+                                slideOutHorizontally(tween(140, easing = FastOutLinearInEasing)) { if (forward) -it / slideFraction else it / slideFraction },
+                        )
+                        .using(SizeTransform(clip = true))
+                },
+                label = "runtime-setup-page",
+            ) { page ->
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    externalError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (page == 2 && detail != null) {
+                        RuntimeDetailPage(detail, quotas[detail.runtimeId], onBack = { if (inventoryMode) dismiss() else detailId = null }, onSignIn = {
+                            if (store.focusSignIn(detail.runtimeId)) { detailId = null; managing = true }
+                        })
                     } else {
-                        if (!state.busy && initialSignInRuntimeId != null) Text(stringResource(R.string.agent_sign_in_unavailable))
-                        else if (!store.canAdminister) Text(stringResource(R.string.agent_admins_only_create))
-                        TextButton(onClick = { code = ""; onDismiss() }, enabled = dismissEnabled) { Text(stringResource(R.string.agent_close)) }
+                        if (page == 0) Text(stringResource(R.string.agent_for_new_tasks),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (page == 1 && !inventoryMode && initialSignInRuntimeId == null) NuphosActionButton(onClick = { code = ""; browserError = false; store.clearSignInFocus(); managing = false }) { Text(stringResource(R.string.agent_back_to_runtimes)) }
+                        }
+                        state.error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            if (page == 1 && !state.catalogLoaded) NuphosActionButton(onClick = store::refresh, enabled = !state.busy) {
+                                Text(stringResource(R.string.agent_retry_runtime_list))
+                            }
+                        }
+                        state.message?.let { Text(it) }
+                        if (state.busy) M3eLinearProgress(Modifier.fillMaxWidth())
+                        if (selection.reselectionRequired) Text(stringResource(R.string.agent_reselect_runtime))
+                        if (page == 0) {
+                            val ready = selection.catalog.filter { it.selectable && it.local?.online != false && quotas[it.id]?.needsSignIn != true }
+                            RuntimeChoiceList(ready, selection.selectedId, quotas,
+                                enabled = !state.busy && state.catalogLoaded, devices = devices,
+                                onDetail = { runtime -> detailId = runtime.id },
+                                onSelect = { runtime -> code = ""; store.select(runtime.id); if (store.selection.selectedId == runtime.id && store.selection.valid) dismiss() })
+                            if (state.catalogLoaded && ready.isEmpty()) Text(stringResource(R.string.agent_no_available_runtimes))
+                            NuphosActionButton(onClick = { code = ""; browserError = false; managing = true }) { Text(stringResource(R.string.agent_manage_computers_runtimes)) }
+                            NuphosActionButton(onClick = { store.refresh() }, enabled = !state.busy) { Text(stringResource(R.string.agent_refresh_runtimes)) }
+                        } else {
+                            val signIn = store.signInRuntime
+                            val displaySignIn = signIn ?: previewSignIn
+                            val canDisplaySignIn = (store.canSignIn && signIn != null) || (displaySignIn != null && pendingSignIn != null && state.busy)
+                            if (!inventoryMode && initialSignInRuntimeId == null) NuphosActionButton(onClick = { code = ""; browserError = false; store.clearSignInFocus(); managing = false }) { Text(stringResource(R.string.agent_change_runtime)) }
+                            if (canDisplaySignIn && displaySignIn != null) {
+                                RuntimeSignIn(store, displaySignIn, quotas[displaySignIn.id]?.needsSignIn == true, code, { code = it }, browserError, onOpen = { attemptId, url ->
+                                    val currentUrl = store.authorizationUrlFor(attemptId)
+                                    if (currentUrl != null && currentUrl == url && runtimeHttpsUrl(currentUrl)) {
+                                        try { if (launchBrowser != null) launchBrowser(url) else CustomTabsIntent.Builder().setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(context, Uri.parse(url)) }
+                                        catch (_: ActivityNotFoundException) { browserError = true }
+                                    }
+                                }, onDone = { code = ""; dismiss() },
+                                    removing = removing,
+                                    onRemovingChange = { removing = it },
+                                    onRemove = onRemove?.let { remove -> ({ remove(displaySignIn) }) },
+                                    onRemoved = onRemoved ?: dismiss)
+                            } else if (state.busy && (pendingSignIn != null || initialSignInRuntimeId != null)) {
+                                SignInProgress(stringResource(R.string.composer_loading_runtimes))
+                            } else {
+                                if (!state.busy && initialSignInRuntimeId != null) Text(stringResource(R.string.agent_sign_in_unavailable))
+                                else if (!store.canAdminister) Text(stringResource(R.string.agent_admins_only_create))
+                                NuphosActionButton(onClick = { code = ""; dismiss() }, enabled = dismissEnabled) { Text(stringResource(R.string.agent_close)) }
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
             }
-            Spacer(Modifier.height(16.dp))
-        }
         }
     }
 }
 
 /** Signs a runtime in to the person's own provider account, laid out as iOS's AgentSetupView. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RuntimeSignIn(store: RuntimeSetupStore, runtime: AgentRuntime, needsSignIn: Boolean, code: String, onCode: (String) -> Unit,
     browserError: Boolean, onOpen: (attemptId: String, url: String) -> Unit, onDone: () -> Unit,
@@ -213,11 +270,11 @@ private fun RuntimeSignIn(store: RuntimeSetupStore, runtime: AgentRuntime, needs
         state.waking -> SignInProgress(stringResource(R.string.agent_signin_starting_runtime))
         pending -> {
             SignInSteps(store, requireNotNull(attempt), name, signInVendor(runtime.provider), code, onCode, browserError, onOpen)
-            TextButton(onClick = { onCode(""); store.cancelLogin() }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+            NuphosActionButton(onClick = { onCode(""); store.cancelLogin() }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cancel))
             }
         }
-        connected -> Button(onClick = onDone, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
+        connected -> NuphosActionButton(tone = ActionTone.Primary, onClick = onDone, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.done)) }
         signedIn -> {
             NuphosSecondaryButton(stringResource(R.string.agent_sign_in_again), onClick = { confirmingSignInAgain = true },
                 enabled = !state.busy && !removing && !state.attemptMismatch, modifier = Modifier.fillMaxWidth().testTag("runtime-sign-in-again"))
@@ -238,8 +295,8 @@ private fun RuntimeSignIn(store: RuntimeSetupStore, runtime: AgentRuntime, needs
             // A sign-in under review on another runtime does not hold this one back, so it starts fresh.
             val fresh = !selection.loginReview || selection.loginRuntimeId != runtime.id
             // Another sign-in was saved meanwhile; the store refuses to restart over it, so don't offer to.
-            Button(onClick = { if (fresh) store.startLogin() else store.retryLogin() }, enabled = !state.busy && !removing && !state.attemptMismatch,
-                modifier = Modifier.fillMaxWidth().testTag("runtime-sign-in-start")) { Text(stringResource(if (fresh) R.string.agent_sign_in else R.string.try_again)) }
+            NuphosActionButton(tone = ActionTone.Primary, onClick = { if (fresh) store.startLogin() else store.retryLogin() }, enabled = !state.busy && !removing && !state.attemptMismatch,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("runtime-sign-in-start")) { Text(stringResource(if (fresh) R.string.agent_sign_in else R.string.try_again)) }
         }
     }
     if (onRemove != null && !state.waking && !pending && !connected) {
@@ -262,11 +319,11 @@ internal fun RemoveRuntimeAction(
     var confirming by remember(runtime.id) { mutableStateOf(false) }
     var failure by remember(runtime.id) { mutableStateOf<String?>(null) }
 
-    if (removing) LinearProgressIndicator(Modifier.fillMaxWidth())
-    TextButton(
+    if (removing) M3eLinearProgress(Modifier.fillMaxWidth())
+    NuphosActionButton(
+        tone = ActionTone.Destructive,
         onClick = { failure = null; confirming = true },
         enabled = enabled && !removing,
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
         modifier = Modifier.fillMaxWidth().testTag("remove-runtime-button"),
     ) { Text(stringResource(R.string.agent_remove_runtime)) }
     failure?.let {
@@ -275,14 +332,14 @@ internal fun RemoveRuntimeAction(
 
     if (confirming) {
         val body = RuntimeRemoval.description(runtime)
-        if (body != null) AlertDialog(
+        if (body != null) NuphosAlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.agent_remove_named, runtime.label)) },
             text = { Text(stringResource(body.resId, *body.args.toTypedArray())) },
             confirmButton = {
-                TextButton(
+                NuphosDialogButton(
                     enabled = !removing,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    destructive = true,
                     modifier = Modifier.testTag("remove-runtime-confirm"),
                     onClick = {
                         confirming = false
@@ -304,11 +361,12 @@ internal fun RemoveRuntimeAction(
                     },
                 ) { Text(stringResource(R.string.agent_remove_runtime)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { NuphosDialogButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: String, vendor: String, code: String, onCode: (String) -> Unit,
     browserError: Boolean, onOpen: (String, String) -> Unit) {
@@ -321,7 +379,7 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
         step?.kind == "choose" -> {
             step.message?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             step.options.forEach { option ->
-                OutlinedButton(onClick = { onCode(""); store.submitCode(option.value) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                NuphosActionButton(onClick = { onCode(""); store.submitCode(option.value) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Column { Text(option.label); option.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) } }
                 }
             }
@@ -332,12 +390,12 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
             SignInAnswer(attempt, step, code, onCode, null, !busy)
             if (step.secret == true) Text(stringResource(R.string.agent_signin_secret_footer),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.agent_continue)) }
+            NuphosActionButton(tone = ActionTone.Primary, onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.agent_continue)) }
         }
         step != null -> {
             step.instructions?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             attempt.browserUrl?.let { url ->
-                Button(onClick = { onOpen(attempt.attemptId, url) }, modifier = Modifier.fillMaxWidth()) {
+                NuphosActionButton(tone = ActionTone.Primary, onClick = { onOpen(attempt.attemptId, url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(Uri.parse(url).host?.let { stringResource(R.string.agent_signin_open_host, it) } ?: stringResource(R.string.agent_signin_open_page))
                 }
             }
@@ -347,7 +405,7 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
                 SignInAnswer(attempt, step, code, onCode, stringResource(if (address) R.string.agent_redirect_address else R.string.agent_authorization_code), !busy)
                 Text(stringResource(if (address) R.string.agent_signin_paste_address else R.string.agent_signin_paste_code),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.agent_continue)) }
+                NuphosActionButton(tone = ActionTone.Primary, onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.agent_continue)) }
             } else SignInProgress(stringResource(R.string.agent_signin_waiting_approval))
         }
         else -> {
@@ -359,10 +417,12 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(userCode, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold))
-                    OutlinedButton(onClick = {
-                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(name, userCode))
-                        copied = true
-                    }) {
+                    NuphosActionButton(
+                        onClick = {
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(name, userCode))
+                            copied = true
+                        },
+                    ) {
                         Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(if (copied) R.string.agent_signin_copied else R.string.agent_signin_copy))
@@ -372,14 +432,14 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             attempt.browserUrl?.let { url ->
-                Button(onClick = { onOpen(attempt.attemptId, url) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.agent_signin_open_page)) }
+                NuphosActionButton(tone = ActionTone.Primary, onClick = { onOpen(attempt.attemptId, url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.agent_signin_open_page)) }
             }
             if (browserError) Text(stringResource(R.string.agent_browser_error), color = MaterialTheme.colorScheme.error)
             if (attempt.authorizationUrl != null) {
                 SignInAnswer(attempt, null, code, onCode, stringResource(R.string.agent_authorization_code), !busy)
                 Text(stringResource(R.string.agent_signin_paste_code), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.agent_continue)) }
+                NuphosActionButton(tone = ActionTone.Primary, onClick = ::submit, enabled = !busy && validRuntimeAnswer(attempt, code), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.agent_continue)) }
             } else SignInProgress(stringResource(R.string.agent_signin_waiting_for, name))
         }
     }
@@ -389,18 +449,24 @@ private fun SignInSteps(store: RuntimeSetupStore, attempt: RuntimeLogin, name: S
 private fun SignInAnswer(attempt: RuntimeLogin, step: RuntimeLoginStep?, code: String, onCode: (String) -> Unit, label: String?, enabled: Boolean) {
     // A sign-in code is never a saved credential. Opting out of autofill keeps password managers
     // from opening their overlay on focus, which takes focus and hides the keyboard.
-    OutlinedTextField(code, onCode, Modifier.fillMaxWidth().semantics { contentDataType = ContentDataType.None },
-        label = label?.let { { Text(it) } },
-        placeholder = { step?.placeholder?.let { Text(it) } }, singleLine = true,
+    NuphosTextField(
+        value = code,
+        onValueChange = onCode,
+        modifier = Modifier.fillMaxWidth().semantics { contentDataType = ContentDataType.None },
+        label = label,
+        placeholder = step?.placeholder,
+        singleLine = true,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None,
             keyboardType = if (step?.secret == true) KeyboardType.Password else KeyboardType.Text),
-        visualTransformation = if (step?.secret == false) VisualTransformation.None else PasswordVisualTransformation(), enabled = enabled)
+        visualTransformation = if (step?.secret == false) VisualTransformation.None else PasswordVisualTransformation(),
+        enabled = enabled,
+    )
 }
 
 @Composable
 private fun SignInProgress(text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        M3eLoadingIndicator(size = 20.dp)
         Spacer(Modifier.width(10.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

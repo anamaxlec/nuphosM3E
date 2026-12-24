@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.login
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import androidx.activity.compose.BackHandler
 import ai.nuphos.android.ui.theme.BodyDark
 import ai.nuphos.android.ui.theme.BodyLight
@@ -25,7 +26,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.NuphosIconButton
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -59,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ai.nuphos.android.data.AccountApi
 import androidx.compose.ui.res.stringResource
@@ -84,6 +93,7 @@ internal fun EmailLoginContent(
     onDismissError: () -> Unit = {},
     header: @Composable ColumnScope.() -> Unit = {},
     alternatives: @Composable ColumnScope.() -> Unit = {},
+    topBarInset: Dp = 0.dp,
     nowMillis: () -> Long = System::currentTimeMillis,
     requestCode: suspend (String) -> Unit = { AccountApi("").requestSignInCode(it) },
 ) {
@@ -163,10 +173,18 @@ internal fun EmailLoginContent(
     val palette = loginPalette()
     if (codeScreen) {
         BackHandler { leaveCodeScreen() }
-        Column(modifier.fillMaxSize().background(palette.canvas).systemBarsPadding().imePadding()) {
+        Column(modifier.fillMaxSize().background(palette.canvas).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(
-                Modifier.widthIn(max = LoginMetrics.ContentMaxWidth).fillMaxWidth().padding(LoginMetrics.SectionSpacing),
+                Modifier
+                    .widthIn(max = LoginMetrics.ContentMaxWidth)
+                    .fillMaxWidth()
+                    .padding(
+                        start = LoginMetrics.SectionSpacing,
+                        end = LoginMetrics.SectionSpacing,
+                        top = LoginMetrics.codeScreenTopPadding(topBarInset),
+                        bottom = LoginMetrics.SectionSpacing,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LoginMetrics.SectionSpacing),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LoginMetrics.LabelSpacing)) {
@@ -175,9 +193,8 @@ internal fun EmailLoginContent(
                     val differentEmail = stringResource(R.string.shell_use_different_email)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(sentEmail, style = LoginText.BodyMedium, color = palette.heading, modifier = Modifier.weight(1f, fill = false))
-                        TextButton(onClick = { leaveCodeScreen() }, enabled = !sending,
+                        NuphosActionButton(onClick = { leaveCodeScreen() }, enabled = !sending,
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = palette.label),
                             modifier = Modifier.heightIn(min = LoginMetrics.TouchTarget).semantics { contentDescription = differentEmail }) {
                             Text(stringResource(R.string.shell_change), style = LoginText.Subheadline)
                         }
@@ -195,8 +212,7 @@ internal fun EmailLoginContent(
                     Text(stringResource(R.string.shell_no_code), style = LoginText.Footnote, color = body)
                     if (seconds > 0) Text(stringResource(R.string.shell_resend_code_in, seconds), style = LoginText.Footnote,
                         color = body, modifier = Modifier.heightIn(min = LoginMetrics.TouchTarget).wrapContentHeight(Alignment.CenterVertically))
-                    else TextButton(onClick = { send() }, enabled = !waiting, modifier = Modifier.heightIn(min = LoginMetrics.TouchTarget),
-                        colors = ButtonDefaults.textButtonColors(contentColor = palette.label)) {
+                    else NuphosActionButton(onClick = { send() }, enabled = !waiting, modifier = Modifier.heightIn(min = LoginMetrics.TouchTarget)) {
                         Text(stringResource(R.string.shell_resend_code), style = LoginText.Footnote.copy(fontWeight = FontWeight.SemiBold))
                     }
                     Text(if (expired) stringResource(R.string.shell_code_expired) else stringResource(R.string.shell_code_expires),
@@ -204,9 +220,22 @@ internal fun EmailLoginContent(
                 }
             }
             }
-            Box(Modifier.fillMaxWidth().background(palette.canvas).padding(horizontal = LoginMetrics.SectionSpacing, vertical = 12.dp)) {
-                PrimaryAction(if (waiting) stringResource(R.string.shell_please_wait) else stringResource(R.string.sign_in),
-                    enabled = !waiting && !expired && code.length == 6, waiting = waiting, onClick = { submitCode() })
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(palette.canvas)
+                    .padding(
+                        start = LoginMetrics.SectionSpacing,
+                        end = LoginMetrics.SectionSpacing,
+                        top = 12.dp,
+                        bottom = 16.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.widthIn(max = LoginMetrics.ContentMaxWidth).fillMaxWidth()) {
+                    PrimaryAction(if (waiting) stringResource(R.string.shell_please_wait) else stringResource(R.string.sign_in),
+                        enabled = !waiting && !expired && code.length == 6, waiting = waiting, onClick = { submitCode() })
+                }
             }
         }
         return
@@ -222,7 +251,7 @@ internal fun EmailLoginContent(
         onPasswordSubmit(cleanEmail, credential)
     }
     // As on iOS, the content is at least as tall as the screen: the header stays on top and the form sits at the bottom.
-    BoxWithConstraints(modifier.fillMaxSize().background(palette.canvas).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxSize().background(palette.canvas).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = LoginMetrics.ContentMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
             .heightIn(min = maxHeight).padding(LoginMetrics.SectionSpacing),
             verticalArrangement = Arrangement.SpaceBetween) {
@@ -246,8 +275,7 @@ internal fun EmailLoginContent(
                     if (!usePassword && seconds > 0 && sentEmail != cleanEmail)
                         Text(stringResource(R.string.shell_request_code_in, seconds), style = LoginText.Footnote, color = palette.body,
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                    TextButton(onClick = { usePassword = !usePassword; password = ""; clearFeedback() }, enabled = !waiting,
-                        colors = ButtonDefaults.textButtonColors(contentColor = palette.body),
+                    NuphosActionButton(onClick = { usePassword = !usePassword; password = ""; clearFeedback() }, enabled = !waiting,
                         modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = LoginMetrics.TouchTarget)) {
                         Text(stringResource(if (usePassword) R.string.shell_use_email_code else R.string.shell_use_password), style = LoginText.Subheadline)
                     }
@@ -278,7 +306,7 @@ internal fun EmailLoginContent(
     }
 }
 
-/** A filled field with its label above it, the way iOS `LoginView` lays out its text fields. */
+/** Material 3 Expressive tonal text field (`20.dp` radius, borderless `surfaceContainer` fill at rest, `2.dp` primary ring on focus). */
 @Composable
 private fun LoginField(
     label: String, value: String, onValueChange: (String) -> Unit, enabled: Boolean,
@@ -286,48 +314,80 @@ private fun LoginField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     focus: FocusRequester? = null,
 ) {
-    val palette = loginPalette()
-    val ink = palette.label
-    BasicTextField(value, onValueChange, enabled = enabled, singleLine = true,
-        textStyle = LoginText.Body.copy(color = ink), cursorBrush = SolidColor(ink),
-        visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+    val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val containerColor = when {
+        !enabled -> scheme.surfaceContainerLow
+        focused -> scheme.surfaceContainerHigh
+        else -> scheme.surfaceContainer
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = LoginText.Body.copy(color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        interactionSource = interactionSource,
         modifier = Modifier.fillMaxWidth().let { if (focus != null) it.focusRequester(focus) else it },
-        // The label lives in the decoration so it merges into the field's own semantics, as Material's does.
         decorationBox = { inner ->
             Column(verticalArrangement = Arrangement.spacedBy(LoginMetrics.LabelSpacing)) {
-                Text(label, style = LoginText.SubheadlineMedium, color = ink)
-                Box(Modifier.fillMaxWidth().heightIn(min = LoginMetrics.FieldMinHeight).testTag("login-field")
-                    .background(palette.surface, LoginMetrics.FieldShape)
-                    .padding(horizontal = LoginMetrics.FieldPadding), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(label, style = LoginText.Body, color = palette.placeholder,
-                        modifier = Modifier.clearAndSetSemantics {})
+                Text(label, style = LoginText.SubheadlineMedium, color = scheme.onSurface)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = LoginMetrics.FieldMinHeight)
+                        .testTag("login-field")
+                        .clip(LoginMetrics.FieldShape)
+                        .background(containerColor, LoginMetrics.FieldShape)
+                        .then(if (focused) Modifier.border(2.dp, scheme.primary, LoginMetrics.FieldShape) else Modifier)
+                        .padding(horizontal = LoginMetrics.FieldPadding),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) Text(
+                        label,
+                        style = LoginText.Body,
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                     inner()
                 }
             }
-        })
+        },
+    )
 }
 
-/** The filled action iOS calls `DesignPrimaryButtonStyle`: ink, 10 point corners, 48 point tall, a spinner while it waits. */
+/** Pure Material 3 Expressive full-pill primary CTA (`CircleShape` + [ButtonDefaults.shapes] spring morph, `52.dp` height). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PrimaryAction(text: String, enabled: Boolean, waiting: Boolean, onClick: () -> Unit) {
     val palette = loginPalette()
-    Button(onClick = onClick, enabled = enabled, shape = LoginMetrics.ButtonShape,
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = ButtonDefaults.shapes(shape = CircleShape),
         colors = palette.filledButton(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = LoginMetrics.PrimaryHeight)) {
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = LoginMetrics.PrimaryHeight),
+    ) {
         if (waiting) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            M3eLoadingIndicator(size = 20.dp, color = LocalContentColor.current)
             Spacer(Modifier.width(8.dp))
         }
         Text(text, style = LoginText.Button)
     }
 }
 
-/** Six cells over one field, so pasting or autofill fills every digit at once. */
+/** Six M3E tonal digit cells over one field, so pasting or autofill fills every digit at once. */
 @Composable
 private fun VerificationCodeField(code: String, focus: FocusRequester, isError: Boolean, enabled: Boolean, onChange: (String) -> Unit) {
     val fieldLabel = stringResource(R.string.shell_email_code_field)
-    val palette = loginPalette()
+    val scheme = MaterialTheme.colorScheme
+    val cellShape = RoundedCornerShape(16.dp)
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BasicTextField(
@@ -344,16 +404,21 @@ private fun VerificationCodeField(code: String, focus: FocusRequester, isError: 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(6) { index ->
                         val active = focused && index == code.length.coerceAtMost(5)
-                        val color = when {
-                            isError -> palette.red
-                            active -> palette.heading
-                            else -> palette.body.copy(alpha = 0.35f)
+                        val borderColor = when {
+                            isError -> scheme.error
+                            active -> scheme.primary
+                            else -> null
                         }
-                        Box(Modifier.weight(1f).height(LoginMetrics.CodeCellHeight)
-                            .background(palette.surface, LoginMetrics.FieldShape)
-                            .border(if (active || isError) 2.dp else 1.dp, color, LoginMetrics.FieldShape),
-                            contentAlignment = Alignment.Center) {
-                            Text(code.getOrNull(index)?.toString().orEmpty(), style = LoginText.CodeDigit, color = palette.label, maxLines = 1)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(LoginMetrics.CodeCellHeight)
+                                .clip(cellShape)
+                                .background(if (active) scheme.surfaceContainerHigh else scheme.surfaceContainer, cellShape)
+                                .then(if (borderColor != null) Modifier.border(2.dp, borderColor, cellShape) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(code.getOrNull(index)?.toString().orEmpty(), style = LoginText.CodeDigit, color = scheme.onSurface, maxLines = 1)
                         }
                     }
                 }
@@ -372,65 +437,72 @@ internal object EmailCodeTiming {
         value.length in 3..254 && Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+").matches(value)
 }
 
-/** The sign-in form's measurements, the same numbers as iOS `LoginView` and `DesignPrimaryButtonStyle`. */
+/** Material 3 Expressive sign-in form metrics: full-pill buttons (`52.dp`), `20.dp` tonal fields (`54.dp`). */
 internal object LoginMetrics {
-    val ButtonShape = RoundedCornerShape(10.dp)
-    val FieldShape = RoundedCornerShape(12.dp)
-    val PrimaryHeight = 48.dp
-    val SocialHeight = 44.dp
-    val FieldMinHeight = 52.dp
-    val FieldPadding = 16.dp
+    val ButtonShape = CircleShape
+    val FieldShape = RoundedCornerShape(20.dp)
+    val PrimaryHeight = 52.dp
+    val SocialHeight = 52.dp
+    val FieldMinHeight = 54.dp
+    val FieldPadding = 18.dp
     val CodeCellHeight = 56.dp
-    val TouchTarget = 44.dp
+    val TouchTarget = 48.dp
     val FormSpacing = 16.dp
     val SectionSpacing = 24.dp
     val LabelSpacing = 8.dp
     val ContentMaxWidth = 440.dp
     val LogoHeight = 40.dp
-    /** iOS pads the header 24 below the content's own 24 and the 44 point toolbar that holds the gear; the content already pads 24. */
     val HeaderTop = 24.dp
-    /** The navigation bar the header sits under: 44 point glass buttons, 16 from the edges. */
     val ToolbarButton = 44.dp
-    val ToolbarMargin = 16.dp
+    val ToolbarMargin = 12.dp
     val ToolbarIcon = 16.dp
-    /**
-     * iOS's content starts under the inline navigation bar of LoginView.swift's `NavigationStack`, which is 54 points tall on
-     * iPhone (its 44 point buttons plus the bar's own 10), measured on an iPhone 18 Pro running iOS 27.2.
-     */
-    val ToolbarInset = 54.dp
+    val ToolbarInset = 56.dp
+
+    /** Top content padding below the floating `<` / settings toolbar so titles never collide with it. */
+    fun codeScreenTopPadding(topBarInset: Dp = ToolbarInset): Dp = topBarInset + SectionSpacing
 }
 
-/** `Theme.swift`'s Nuphos Design System colours, light and dark, so the sign-in form shows the same fills and inks as iOS. */
+/** Sign-in palette harmonized onto Material 3 Expressive warm neutral surface roles. */
 internal class LoginPalette(
     val dark: Boolean,
     val canvas: Color, val surface: Color, val sunken: Color, val heading: Color, val body: Color, val muted: Color,
 ) {
-    /** SwiftUI's `.primary`, the colour of a bare `Text`. */
-    val label: Color = if (dark) Color.White else Color.Black
-    val placeholder: Color = if (dark) Color(0x4DEBEBF5) else Color(0x4D3C3C43)
+    val label: Color = heading
+    val placeholder: Color = muted
     val separator: Color = if (dark) Color(0x29EBEBF5) else Color(0x2E3C3C43)
     val red: Color = if (dark) DangerDark else DangerLight
-    /** `DesignPrimaryButtonStyle`: heading ink with a surface label, `sunken` with a muted one when off. */
-    @Composable fun filledButton(container: Color = heading, content: Color = surface) = ButtonDefaults.buttonColors(
-        containerColor = container, contentColor = content, disabledContainerColor = sunken, disabledContentColor = body)
+    @Composable fun filledButton(container: Color = heading, content: Color = MaterialTheme.colorScheme.onPrimary) = ButtonDefaults.buttonColors(
+        containerColor = container, contentColor = content,
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
-internal fun loginPalette(): LoginPalette = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    LoginPalette(true, CanvasDark, SurfaceDark, BubbleDark, BrandDark, BodyDark, MutedDark)
-else LoginPalette(false, CanvasLight, SurfaceLight, BubbleLight, BrandLight, BodyLight, MutedLight)
+internal fun loginPalette(): LoginPalette {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < 0.5f
+    return LoginPalette(
+        dark = dark,
+        canvas = scheme.surface,
+        surface = scheme.surfaceContainer,
+        sunken = scheme.surfaceContainerHigh,
+        heading = scheme.onSurface,
+        body = scheme.onSurfaceVariant,
+        muted = scheme.outline,
+    )
+}
 
-/** A toolbar button as iOS draws it: a 44 point glass circle holding a 16 point Lucide icon. */
+/** Borderless Material 3 Expressive tonal circular icon button in the shared top-bar chrome fill, 0dp border. */
 @Composable
 internal fun LoginToolbarButton(icon: Int, description: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val palette = loginPalette()
-    Box(modifier.size(LoginMetrics.ToolbarButton)
-        .background(if (palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.05f), CircleShape)
-        .border(0.5.dp, palette.label.copy(alpha = 0.08f), CircleShape)
-        .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description },
-        contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(LoginMetrics.ToolbarIcon),
-            tint = if (enabled) palette.heading else palette.heading.copy(alpha = 0.4f))
+    NuphosIconButton(
+        onClick = onClick,
+        contentDescription = description,
+        modifier = modifier,
+        enabled = enabled,
+    ) { tint ->
+        Image(painterResource(icon), contentDescription = null, colorFilter = ColorFilter.tint(tint))
     }
 }
 

@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import ai.nuphos.android.model.AnsweredQuestion
 import ai.nuphos.android.model.ChatMessage
@@ -12,8 +13,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,25 +32,26 @@ import androidx.compose.ui.unit.dp
  * What an agent's integration question offers in the transcript while it is open, as on iOS: pick
  * the connected account for this conversation, or add it in Connectors.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun IntegrationCard(part: ChatPart.Tool, session: ChatSession, onOpenConnectors: (() -> Unit)?) {
     val store = LocalAgentStore.current
     var choosing by remember { mutableStateOf(false) }
     // A question naming only the member's own accounts has no team credential to pick.
     val providers = part.integrationProviders
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(part.input?.get("question")?.stringValue.orEmpty(), style = MaterialTheme.typography.bodyLarge)
             if (providers.isNotEmpty()) {
                 if (session.isOwner) {
-                    OutlinedButton(onClick = { choosing = true }, modifier = Modifier.testTag("integration-choose")) {
+                    NuphosActionButton(onClick = { choosing = true }, modifier = Modifier.testTag("integration-choose")) {
                         Text(stringResource(R.string.chats_question_choose_credentials))
                     }
                     Hint(R.string.chat_integration_pick_hint)
                 } else Hint(R.string.chat_integration_owner_hint)
             }
             if (onOpenConnectors != null) {
-                OutlinedButton(onClick = onOpenConnectors, modifier = Modifier.testTag("integration-connectors")) {
+                NuphosActionButton(onClick = onOpenConnectors, modifier = Modifier.testTag("integration-connectors")) {
                     Text(stringResource(R.string.monitoring_open_connectors))
                 }
                 Hint(if (store.selectedTeam?.isAdministrator == true) R.string.chat_integration_connect_hint_admin

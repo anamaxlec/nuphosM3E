@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.onboarding
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -109,6 +110,9 @@ import ai.nuphos.android.session.FreeComputerClaim
 import ai.nuphos.android.session.MobileOnboardingSwitch
 import ai.nuphos.android.session.TourToolPicks
 import ai.nuphos.android.ui.components.BotFace
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -395,22 +399,31 @@ internal fun ClaimPage(
     val nameField = @Composable { modifier: Modifier ->
         val label = stringResource(R.string.onboarding_claim_name_label)
         val hint = stringResource(R.string.onboarding_claim_name_field)
+        val nameInteraction = remember { MutableInteractionSource() }
+        val nameFocused by nameInteraction.collectIsFocusedAsState()
+        val scheme = MaterialTheme.colorScheme
         BasicTextField(
             value = name,
             onValueChange = { name = it },
             enabled = !(created || creating),
             singleLine = true,
-            textStyle = TextStyle(color = TourColors.heading, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-            cursorBrush = SolidColor(TourColors.heading),
+            interactionSource = nameInteraction,
+            textStyle = TextStyle(color = scheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(scheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            modifier = modifier.size(240.dp, 48.dp).focusRequester(fieldFocus).testTag("onboarding.claim.name")
+            modifier = modifier.size(240.dp, 52.dp).focusRequester(fieldFocus).testTag("onboarding.claim.name")
                 .semantics { contentDescription = "$label, $hint" },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxSize().background(TourColors.surface, CircleShape)
-                    .border(1.dp, TourColors.muted.copy(alpha = 0.2f), CircleShape).padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center) {
-                    if (name.isEmpty()) Text(suggestedName, color = TourColors.muted, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(CircleShape)
+                        .background(if (nameFocused) scheme.surfaceContainerHigh else scheme.surfaceContainer, CircleShape)
+                        .then(if (nameFocused) Modifier.border(2.dp, scheme.primary, CircleShape) else Modifier)
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (name.isEmpty()) Text(suggestedName, color = scheme.onSurfaceVariant.copy(alpha = 0.65f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, maxLines = 1)
                     inner()
                 }
@@ -510,7 +523,7 @@ internal fun ClaimPage(
                         Text(stringResource(R.string.onboarding_claim_ready), color = color, fontSize = 13.sp, lineHeight = 18.sp)
                     }
                     else -> {
-                        CircularProgressIndicator(color = color, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                        M3eLoadingIndicator(size = 18.dp, color = color)
                         Text(stringResource(if (step < 0) R.string.onboarding_claim_slow else listOf(R.string.onboarding_claim_check_allocating,
                             R.string.onboarding_claim_check_installing, R.string.onboarding_claim_check_connecting)[step]), color = color, fontSize = 13.sp, lineHeight = 18.sp)
                     }
@@ -525,8 +538,8 @@ internal fun ClaimPage(
                 modifier = Modifier.background(TourColors.surface, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (idea in listOf(R.string.onboarding_claim_idea_inbox, R.string.onboarding_claim_idea_week, R.string.onboarding_claim_idea_meeting)) {
-                    Box(Modifier.height(32.dp).background(TourColors.surface, CircleShape)
-                        .border(1.dp, TourColors.muted.copy(alpha = 0.2f), CircleShape).padding(horizontal = 10.dp),
+                    Box(Modifier.height(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                        .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center) {
                         Text(stringResource(idea), color = TourColors.heading, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
@@ -757,7 +770,9 @@ private fun PoweredBy(onInfo: () -> Unit) {
 @Composable
 private fun InstaBoxInfo(onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) { dismiss ->
+        val onDismiss = dismiss
+
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).testTag("onboarding.claim.instabox"),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

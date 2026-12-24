@@ -1,9 +1,13 @@
 package ai.nuphos.android.ui.login
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +26,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.NuphosFloatingDialogDefaults
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.HorizontalDivider
@@ -31,7 +37,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -105,16 +110,17 @@ fun LoginScreen(
                 onPasswordSubmit = auth::passwordSignIn,
                 onCancel = auth::cancelCredentialSignIn,
                 onDismissError = auth::dismissSignInError,
+                topBarInset = LoginMetrics.ToolbarInset,
                 header = {
                     Box(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(top = LoginMetrics.ToolbarInset + LoginMetrics.HeaderTop), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(painterResource(R.drawable.nuphos_lockup), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(LoginMetrics.LogoHeight))
+                            Image(painterResource(if (ai.nuphos.android.ui.theme.LocalDarkTheme.current) R.drawable.nuphos_lockup_dark else R.drawable.nuphos_lockup), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(LoginMetrics.LogoHeight))
                             Spacer(Modifier.height(8.dp))
                             Text(stringResource(R.string.welcome_body), style = LoginText.Subheadline,
                                 color = palette.body, textAlign = TextAlign.Center)
                             if (auth.savedAccounts.isNotEmpty()) {
                                 Spacer(Modifier.height(LoginMetrics.SectionSpacing))
-                                Surface(shape = RoundedCornerShape(16.dp), color = palette.surface) {
+                                Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                                     ai.nuphos.android.ui.profile.SavedAccountsList(auth, allowAdding = false)
                                 }
                             }
@@ -124,10 +130,9 @@ fun LoginScreen(
                 alternatives = {
                     when (val current = options) {
                         ProviderOptions.Loading -> Box(Modifier.fillMaxWidth().heightIn(min = LoginMetrics.TouchTarget), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = palette.heading)
+                            M3eLoadingIndicator(size = 28.dp, color = palette.heading)
                         }
-                        ProviderOptions.Failed -> TextButton(onClick = ::refresh, enabled = !busy,
-                            colors = ButtonDefaults.textButtonColors(contentColor = palette.label),
+                        ProviderOptions.Failed -> NuphosActionButton(onClick = ::refresh, enabled = !busy,
                             modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = LoginMetrics.TouchTarget)) {
                             Text(stringResource(R.string.shell_retry_sign_in_options), style = LoginText.Footnote)
                         }
@@ -139,17 +144,16 @@ fun LoginScreen(
                                 HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = palette.separator)
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { current.options.providers.forEach { provider ->
-                                // As on iOS: filled buttons with the provider's mark; SSO is named by the server.
+                                // M3E full-pill expressive button with spring press morph and 52dp comfortable height.
                                 Button(
                                     onClick = { activity?.let { auth.signIn(it, provider) } },
                                     enabled = !busy && activity != null,
-                                    shape = LoginMetrics.ButtonShape,
-                                    // iOS: the native Apple button is white on dark and black on light; Google and SSO are the ink button.
+                                    shapes = ButtonDefaults.shapes(shape = CircleShape),
                                     colors = if (provider == NuphosWeb.Provider.Apple)
                                         palette.filledButton(if (palette.dark) Color.White else Color.Black, if (palette.dark) Color.Black else Color.White)
                                     else palette.filledButton(),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = if (provider == NuphosWeb.Provider.Oidc) LoginMetrics.PrimaryHeight else LoginMetrics.SocialHeight),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = LoginMetrics.SocialHeight),
                                 ) {
                                     Icon(when (provider) {
                                         NuphosWeb.Provider.Apple -> painterResource(R.drawable.login_apple)
@@ -172,7 +176,7 @@ fun LoginScreen(
                 },
             )
         }
-        if (challenge == null) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = LoginMetrics.ToolbarMargin),
+        if (challenge == null) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = LoginMetrics.ToolbarMargin, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             if (back != null) LoginToolbarButton(R.drawable.login_chevron_left, stringResource(R.string.chats_back), !busy, back) else Spacer(Modifier)
             LoginToolbarButton(R.drawable.login_settings, stringResource(R.string.shell_server_settings), !busy, { showServer = true })
@@ -206,9 +210,20 @@ private fun MfaLoginContent(auth: ai.nuphos.android.session.AuthSession) {
     var recovery by remember { mutableStateOf(false) }
     // As iOS `mfaScreen`: a 24 point padded column of title, subtitle and the code entry under the navigation bar's back button.
     Box(Modifier.fillMaxSize().background(palette.canvas), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.systemBarsPadding().imePadding().widthIn(max = LoginMetrics.ContentMaxWidth).fillMaxWidth()
-        .verticalScroll(rememberScrollState()).padding(LoginMetrics.SectionSpacing).padding(top = LoginMetrics.ToolbarInset),
-        verticalArrangement = Arrangement.spacedBy(LoginMetrics.SectionSpacing)) {
+    Column(
+        Modifier
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
+            .widthIn(max = LoginMetrics.ContentMaxWidth)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = LoginMetrics.SectionSpacing,
+                end = LoginMetrics.SectionSpacing,
+                top = LoginMetrics.codeScreenTopPadding(LoginMetrics.ToolbarInset),
+                bottom = LoginMetrics.SectionSpacing,
+            ),
+        verticalArrangement = Arrangement.spacedBy(LoginMetrics.SectionSpacing),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(LoginMetrics.LabelSpacing)) {
             Text(stringResource(R.string.shell_two_factor_title), style = LoginText.Title, color = palette.heading)
             Text(stringResource(if (recovery) R.string.shell_two_factor_recovery_body else R.string.shell_two_factor_body),
@@ -231,7 +246,7 @@ private fun MfaLoginContent(auth: ai.nuphos.android.session.AuthSession) {
             }
         }), onRecoveryChange = { recovery = it })
     }
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = LoginMetrics.ToolbarMargin)) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = LoginMetrics.ToolbarMargin, vertical = 4.dp)) {
         LoginToolbarButton(R.drawable.login_chevron_left, stringResource(R.string.chats_back), true, auth::cancelMfa)
     }
     }

@@ -129,7 +129,9 @@ class ComputerSoftwareFixtureDeviceTest {
         compose.onNodeWithTag("update-claude-code").performClick()
         compose.onNodeWithTag("software-confirm").performClick()
         compose.waitUntil(5_000) { ComputerUpdate.updating(software.updates["mac"])?.id == "claude-code" }
-        androidx.test.espresso.Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("software-confirm").fetchSemanticsNodes().isEmpty() }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("software-sheet").fetchSemanticsNodes().isEmpty() }
         // Both the computer's entry and its Claude Code row say so.
         compose.onNode(hasText("Updating…") and hasTestTag("software-device:mac")).assertIsDisplayed()
         reads("rt-mac", "Updating…")
@@ -210,8 +212,9 @@ class ComputerSoftwareFixtureDeviceTest {
                 list().performScrollToNode(hasTestTag(tag))
                 compose.onNodeWithTag(tag).performScrollTo().also { if (enabled) it.assertIsEnabled() else it.assertIsNotEnabled() }
             }
-            // Desktop has no tag of its own: it is the one in the same card.
-            val desktop = compose.onAllNodes(hasText("Desktop") and hasClickAction() and hasAnySibling(hasTestTag("new-runtime-$id")))
+            // Desktop lives in the header segment, while New runtime has its own segment.
+            list().performScrollToNode(hasTestTag("runtime-desktop-$id"))
+            val desktop = compose.onAllNodes(hasText("Desktop") and hasClickAction() and hasTestTag("runtime-desktop-$id"))
             desktop.assertCountEquals(1)
             opened.clear()
             desktop[0].performScrollTo().also { if (enabled) it.assertIsEnabled() else it.assertIsNotEnabled() }.performClick()
@@ -379,9 +382,12 @@ class ComputerSoftwareFixtureDeviceTest {
         }
         val chip = bounds(hasTestTag("software-device:mac"))
         assertTrue("the meters are below the entry: $chip, ${meters[0]}", meters.all { it.top >= chip.bottom - 0.5f })
-        // Only the icon column is left of them: 20 dp page, 20 dp card, 28 dp icon, 12 dp gap, then 40 dp on the right.
+        // Measure against the actual card. The header has 20dp padding on both sides,
+        // plus a 28dp icon and 12dp gap on the leading side.
         val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        assertEquals("meters use the whole column", (width - 120) * density, meters.last().right - meters.first().left, 2 * density)
+        val card = bounds(hasTestTag("runtime-row-rt-mac"))
+        assertEquals("meters start at the text column", card.left + 60 * density, meters.first().left, 2 * density)
+        assertEquals("meters reach the trailing edge", card.right - 20 * density, meters.last().right, 2 * density)
     }
 
     @Test fun aNarrowScreenKeepsVersionsWhole() {

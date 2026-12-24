@@ -103,12 +103,12 @@ class NuphosThemeTest {
     }
 
     @Test
-    fun shapesAlignWithSingleIosCornerScale() {
+    fun shapesFollowMaterial3ExpressiveCornerLadder() {
         assertEquals(RoundedCornerShape(8.dp), NuphosShapes.extraSmall)
         assertEquals(NuphosRadius.button, NuphosShapes.small)
         assertEquals(NuphosRadius.card, NuphosShapes.medium)
-        assertEquals(NuphosRadius.card, NuphosShapes.large)
-        assertEquals(RoundedCornerShape(20.dp), NuphosShapes.extraLarge)
+        assertEquals(RoundedCornerShape(20.dp), NuphosShapes.large)
+        assertEquals(RoundedCornerShape(32.dp), NuphosShapes.extraLarge)
     }
 
     @Test
@@ -204,7 +204,6 @@ class NuphosThemeTest {
         assertEquals(NuphosShapes.extraSmall, NuphosShapeTokens.compact)
         assertEquals(NuphosShapes.small, NuphosShapeTokens.button)
         assertEquals(NuphosShapes.medium, NuphosShapeTokens.card)
-        assertEquals(NuphosShapes.large, NuphosShapeTokens.card)
         assertEquals(NuphosShapes.extraLarge, NuphosShapeTokens.large)
     }
 

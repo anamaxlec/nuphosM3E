@@ -1,7 +1,14 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import ai.nuphos.android.ui.components.m3eSegmentShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import ai.nuphos.android.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +80,9 @@ fun RuntimesPage(connecting: Boolean = false, onConnectDone: () -> Unit = {}) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive && current()) { observations.refresh(); delay(15_000) }
             }
+        }
+        LaunchedEffect(observations.runtimes) {
+            if (observations.runtimes.isNotEmpty()) selection.saveCatalog(observations.runtimes)
         }
         val thisPhone = rememberThisPhone(observations::refresh)
         val software = remember { ComputerSoftwareStore(current, api::computerUpdate, api::updateComputer, expired) }
@@ -148,7 +158,7 @@ fun RuntimesPage(connecting: Boolean = false, onConnectDone: () -> Unit = {}) {
                 }
             }
             if (runtime != null && destination == InventoryDestination.ProviderSignIn) RuntimeSetupSheet(setup, onDismiss = close,
-                quotas = observations.quotas, initialManaging = true, initialSignInRuntimeId = runtime.id, inventoryMode = true, devices = observations.devices,
+                quotas = observations.quotas, initialManaging = true, initialSignInRuntimeId = runtime.id, initialRuntime = runtime, inventoryMode = true, devices = observations.devices,
                 onRemove = if (removable) removeLocal else null, onRemoved = closeAfterRemoval)
             else RuntimeInventoryInstructions(runtime, destination, onClose = close,
                 // A computer the device list does not have is not shared with the viewer: its owner signs it in.
@@ -160,7 +170,7 @@ fun RuntimesPage(connecting: Boolean = false, onConnectDone: () -> Unit = {}) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RuntimeInventory(store: RuntimesStore, onRuntime: (String) -> Unit, onAdd: (RuntimeGroup) -> Unit = {}, onConnect: (() -> Unit)? = null, resume: (@Composable (RuntimeDevice) -> Unit)? = null,
     deleteBox: (suspend (RuntimeDevice) -> Unit)? = null,
@@ -230,25 +240,40 @@ fun RuntimeInventory(store: RuntimesStore, onRuntime: (String) -> Unit, onAdd: (
                 if (store.errors.isNotEmpty()) {
                     Text(stringResource(R.string.agent_couldnt_load_runtimes), style = MaterialTheme.typography.titleMedium)
                     store.errors.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (store.loading) CircularProgressIndicator(Modifier.testTag("runtimes-loading"))
-                    OutlinedButton(onClick = store::refresh, enabled = !store.loading) { Text(stringResource(R.string.try_again)) }
-                } else CircularProgressIndicator(Modifier.testTag("runtimes-loading"))
+                    if (store.loading) M3eLoadingIndicator(Modifier.testTag("runtimes-loading"), size = 32.dp)
+                    NuphosActionButton(onClick = store::refresh, enabled = !store.loading) { Text(stringResource(R.string.try_again)) }
+                } else M3eLoadingIndicator(Modifier.testTag("runtimes-loading"), size = 32.dp)
             }
-        } else LazyColumn(Modifier.fillMaxSize().testTag("runtime-inventory"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (onConnect != null) item { TextButton(onClick = onConnect, modifier = Modifier.testTag("connect-computer")) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.box_connect)) } }
+        } else LazyColumn(Modifier.fillMaxSize().testTag("runtime-inventory"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (onConnect != null) item {
+                NuphosActionButton(
+                    onClick = onConnect,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect-computer"),
+                ) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.box_connect), style = MaterialTheme.typography.labelLarge)
+                }
+            }
             if (store.errors.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     store.errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = store::refresh, enabled = !store.loading) { Text(stringResource(R.string.try_again)) }
+                    NuphosActionButton(onClick = store::refresh, enabled = !store.loading) { Text(stringResource(R.string.try_again)) }
                 }
             }
             if (store.runtimes.isEmpty() && store.devices.isEmpty() && thisPhone == null) item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Outlined.Cloud, null)
-                    Text(stringResource(R.string.agent_no_runtimes), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.agent_no_runtimes_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.Cloud, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                        Text(stringResource(R.string.agent_no_runtimes), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.agent_no_runtimes_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             val phoneTitle = android.os.Build.MODEL
@@ -256,36 +281,52 @@ fun RuntimeInventory(store: RuntimesStore, onRuntime: (String) -> Unit, onAdd: (
                 .let { if (thisPhone != null) withThisPhone(it, thisPhone.deviceId, phoneTitle) else it }
             items(groups, key = { it.key }) { group ->
                 val phone = thisPhone?.takeIf { isThisPhone(group, it.deviceId) }
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-                    Column {
-                        // This phone's runtimes, and their sign-in, wait until it is online, as on iOS: until then they could not answer.
-                        val waiting = phone != null && !phone.online
-                        val held = group.device?.let { restarting(it.id) } == true
-                        RuntimeInventoryHost(group, phone = phone != null, showCount = !waiting, trailing = software?.let { entry -> { entry(group) } })
-                        // This phone's own controls sit with its runtime rows, not in a card of their own.
-                        phone?.controls?.invoke()
-                        val desktopId = group.device?.takeIf { it.online }?.desktopRuntimeId
-                        if (desktopId != null && onDesktop != null) {
-                            TextButton(onClick = { onDesktop(desktopId) }, enabled = !held, modifier = Modifier.padding(start = 60.dp)) {
-                                Icon(Icons.Outlined.Computer, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.shell_desktop))
+                // This phone's runtimes, and their sign-in, wait until it is online, as on iOS: until then they could not answer.
+                val waiting = phone != null && !phone.online
+                val held = group.device?.let { restarting(it.id) } == true
+                val desktopId = group.device?.takeIf { it.online }?.desktopRuntimeId
+                val device = group.device
+                val segments = buildList<@Composable () -> Unit> {
+                    add {
+                        Column {
+                            RuntimeInventoryHost(group, phone = phone != null, showCount = !waiting, trailing = software?.let { entry -> { entry(group) } })
+                            phone?.controls?.invoke()
+                            if (desktopId != null && onDesktop != null) {
+                                Row(Modifier.padding(start = 60.dp, end = 16.dp, bottom = 12.dp)) {
+                                    NuphosActionButton(
+                                        onClick = { onDesktop(desktopId) },
+                                        modifier = Modifier.testTag("runtime-desktop-${device.id}"),
+                                        enabled = !held,
+                                    ) {
+                                        Icon(Icons.Outlined.Computer, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.shell_desktop), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                            if (device != null && NewBox.resumable(device) && resume != null) {
+                                Column(Modifier.padding(start = 60.dp, end = 16.dp, bottom = 12.dp)) { resume(device) }
                             }
                         }
-                        group.device?.let { device -> resume?.let { Column(Modifier.padding(start = 60.dp, end = 20.dp, bottom = 8.dp)) { it(device) } } }
-                        if (!waiting) group.runtimes.forEach { runtime ->
-                            HorizontalDivider(Modifier.padding(start = 60.dp, end = 20.dp), thickness = (1f / androidx.compose.ui.platform.LocalDensity.current.density).dp, color = MaterialTheme.colorScheme.outlineVariant)
-                            Surface(onClick = { onRuntime(runtime.id) }, color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth().testTag("runtime-row-${runtime.id}")) {
-                                Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 48.dp),
+                    }
+                    if (!waiting) group.runtimes.forEach { runtime ->
+                        add {
+                            Surface(
+                                onClick = { onRuntime(runtime.id) },
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.fillMaxWidth().testTag("runtime-row-${runtime.id}"),
+                            ) {
+                                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 52.dp),
                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(Modifier.width(28.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                        ai.nuphos.android.ui.components.RuntimeMark(runtime.provider, 20.dp)
+                                    Box(Modifier.size(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        ai.nuphos.android.ui.components.RuntimeMark(runtime.provider, 22.dp)
                                     }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         val provider = inventoryProviderName(runtime.provider)
                                         val name = runtime.local?.agentLabel ?: if (runtime.local != null) provider else runtime.label
-                                        Text(name, style = MaterialTheme.typography.titleMedium)
+                                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                                         if (name != provider) Text(provider, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         when {
                                             runtime.deleting -> Text(stringResource(R.string.agent_deleting), style = MaterialTheme.typography.bodySmall)
@@ -298,33 +339,52 @@ fun RuntimeInventory(store: RuntimesStore, onRuntime: (String) -> Unit, onAdd: (
                                         }
                                         RuntimeInventoryQuota(store.quotas[runtime.id])
                                     }
-                                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
-                        if (waiting) Unit
-                        else if (group.device?.canAddRuntime == true) TextButton(onClick = { onAdd(group) }, enabled = !held,
-                            modifier = Modifier.padding(horizontal = 16.dp).testTag("new-runtime-${group.device.id}")) {
-                            Text(stringResource(R.string.new_runtime_title))
-                        } else if (group.runtimes.isEmpty() && group.device?.box == null && phone == null) Text(
-                            stringResource(R.string.new_runtime_install, group.title),
-                            modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val device = group.device
-                        if (deleteBox != null && device?.box != null && device.access == "owner") {
-                            TextButton(
-                                onClick = { confirmingBox = device },
-                                enabled = !deletingBox && !store.loading && !held,
-                                modifier = Modifier.padding(start = 48.dp).testTag("delete-box-${device.id}"),
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            ) {
-                                Icon(painterResource(R.drawable.box_delete_trash), null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.box_delete))
+                    }
+                    if (!waiting && group.device?.canAddRuntime == true) {
+                        add {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                NuphosActionButton(
+                                    onClick = { onAdd(group) },
+                                    enabled = !held,
+                                    modifier = Modifier.testTag("new-runtime-${group.device.id}"),
+                                ) {
+                                    Icon(Icons.Outlined.Add, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.new_runtime_title), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    } else if (!waiting && group.runtimes.isEmpty() && group.device?.box == null && phone == null) {
+                        add {
+                            Text(
+                                stringResource(R.string.new_runtime_install, group.title),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (deleteBox != null && device?.box != null && device.access == "owner") {
+                        add {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                NuphosActionButton(
+                                    tone = ActionTone.Destructive,
+                                    onClick = { confirmingBox = device },
+                                    enabled = !deletingBox && !store.loading && !held,
+                                    modifier = Modifier.testTag("delete-box-${device.id}"),
+                                ) {
+                                    Icon(painterResource(R.drawable.box_delete_trash), null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.box_delete), style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                     }
                 }
+                M3eSegmentedItems(segments)
             }
         }
     }
@@ -404,9 +464,9 @@ internal fun inventoryProviderName(provider: String) = ai.nuphos.android.model.R
 internal fun RuntimeInventoryInstructions(runtime: ai.nuphos.android.data.AgentRuntime?, destination: InventoryDestination?, onClose: () -> Unit, teammate: Boolean = false,
     onRemove: (suspend () -> Unit)? = null, onRemoved: (() -> Unit)? = null) {
     var removing by remember(runtime?.id) { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = { if (!removing) onClose() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !removing),
-        containerColor = MaterialTheme.colorScheme.background) {
+    NuphosFloatingSheet(onDismissRequest = { if (!removing) onClose() }, dismissOnBackPress = !removing,
+        containerColor = MaterialTheme.colorScheme.background) { dismiss ->
+        val onClose = dismiss
         RuntimePickerHeader(stringResource(R.string.agent_sign_in), enabled = !removing, onClose = { if (!removing) onClose() })
         Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
@@ -426,7 +486,7 @@ internal fun RuntimeInventoryInstructions(runtime: ai.nuphos.android.data.AgentR
                 RemoveRuntimeAction(runtime, enabled = true, removing = removing,
                     onRemovingChange = { removing = it }, onRemove = onRemove, onRemoved = onRemoved ?: onClose)
             }
-            TextButton(onClick = onClose, enabled = !removing) { Text(stringResource(R.string.done)) }
+            NuphosActionButton(onClick = onClose, enabled = !removing) { Text(stringResource(R.string.done)) }
         }
     }
 }

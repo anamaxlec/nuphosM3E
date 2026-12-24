@@ -1,5 +1,7 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -29,8 +31,9 @@ import ai.nuphos.android.data.TransferDownloadFile
 import ai.nuphos.android.data.TransferDownloadGroup
 import ai.nuphos.android.data.TransferDownloads
 import ai.nuphos.android.model.TransferUpload
+import ai.nuphos.android.ui.LocalAuthSession
+import ai.nuphos.android.ui.chat.ChatMediaCache
 import ai.nuphos.android.ui.chat.ImageLoad
-import ai.nuphos.android.ui.chat.MessageImageDecoder
 import ai.nuphos.android.ui.chat.MessageImageLoader
 import ai.nuphos.android.ui.chat.MessageImagePager
 import ai.nuphos.android.ui.chat.MessageVideo
@@ -61,8 +64,8 @@ internal data class PostFiles(val media: List<PostFile>, val others: List<PostFi
     companion object {
         fun of(groups: List<String>, loaded: Map<String, List<TransferDownloadFile>>): PostFiles {
             val files = groups.flatMap { group -> loaded[group].orEmpty().map { PostFile(group, it) } }
-            val media = files.filter { it.file.isImage || it.file.isVideo }
-            return PostFiles(media, files - media.toSet())
+            val (media, others) = files.partition { it.file.isImage || it.file.isVideo }
+            return PostFiles(media, others)
         }
     }
 }
@@ -76,6 +79,7 @@ private val LONE = 260.dp
  * one pager across every group; other files are chips below. A group that can't be read drops out
  * and can be retried; only when none can be read do the file names show instead.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChannelFiles(
     groups: List<TransferUpload>,
@@ -85,18 +89,23 @@ internal fun ChannelFiles(
     downloads: TransferDownloads,
 ) {
     if (groups.isEmpty()) return
-    val ids = groups.map { it.groupId }
+    val ids = remember(groups) { groups.map { it.groupId } }
     val context = LocalContext.current
+    val accountScope = LocalAuthSession.current.user?.id ?: "anon"
     val scope = rememberCoroutineScope()
-    val directory = remember(ids) { File.createTempFile("transfer-", "", context.cacheDir).apply { delete(); mkdirs() } }
-    val cached = remember(directory) { ConcurrentHashMap<String, File>() }
-    DisposableEffect(directory) { onDispose { directory.deleteRecursively() } }
     val latestAllowed by rememberUpdatedState(allowed)
     val latestLoad by rememberUpdatedState(loadGroup)
-    var loaded by remember(ids) { mutableStateOf<Map<String, List<TransferDownloadFile>>>(emptyMap()) }
-    var missing by remember(ids) { mutableStateOf<Set<String>>(emptySet()) }
-    var loading by remember(ids) { mutableStateOf(true) }
-    var retry by remember { mutableIntStateOf(0) }
+    var loaded by remember(accountScope, ids) {
+        val initial = buildMap {
+            for (id in ids) {
+                ChatMediaCache.getGroupFiles(accountScope, id)?.let { put(id, it) }
+            }
+        }
+        mutableStateOf<Map<String, List<TransferDownloadFile>>>(initial)
+    }
+    var missing by remember(accountScope, ids) { mutableStateOf<Set<String>>(emptySet()) }
+    var loading by remember(accountScope, ids) { mutableStateOf(ids.any { it !in loaded }) }
+    var retry by remember(accountScope, ids) { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
     var pendingSave by remember { mutableStateOf<File?>(null) }
@@ -125,16 +134,20 @@ internal fun ChannelFiles(
             finally { file.delete() }
         }
     }
-    // Each group is read on its own, so one that is gone never hides the others.
-    LaunchedEffect(ids, retry) {
+    LaunchedEffect(accountScope, ids, retry) {
+        // Retrying a missing group should not disturb the rest of the post.
+        val pendingIds = if (retry > 0) missing else ids.filter { it !in loaded }
+        if (pendingIds.isEmpty()) return@LaunchedEffect
         loading = true
-        val read = mutableMapOf<String, List<TransferDownloadFile>>()
+        val read = loaded.toMutableMap()
         val gone = mutableSetOf<String>()
-        for (id in ids) {
+        for (id in pendingIds) {
             try {
                 val group = latestLoad(id)
                 check(latestAllowed())
-                read[id] = group.readyFiles(id)
+                val ready = ChatMediaCache.readyFiles(accountScope, id, group)
+                read[id] = ready
+                if (ready.isEmpty() || ready.size < group.files.size) gone += id
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { gone += id }
         }
@@ -146,25 +159,14 @@ internal fun ChannelFiles(
         check(latestAllowed())
         return remote
     }
-    val files = PostFiles.of(ids, loaded)
-    val byKey = (files.media + files.others).associateBy { it.key }
-    val loader: MessageImageLoader = remember(directory, retry, downloads, byKey.keys) {
+    val files = remember(ids, loaded) { PostFiles.of(ids, loaded) }
+    val byKey = remember(files) { (files.media + files.others).associateBy { it.key } }
+    val loader: MessageImageLoader = remember(accountScope, retry, downloads, byKey.keys) {
         { key, edge ->
             try {
-                val file = byKey[key] ?: error("Unknown file")
-                val local = cached[key]?.takeIf { it.isFile } ?: run {
-                    val remote = fresh(file)
-                    withContext(Dispatchers.IO) {
-                        val target = File.createTempFile("image-", ".preview", directory)
-                        try {
-                            target.outputStream().use { downloads.copy(remote, it) { latestAllowed() } }
-                            cached[key] = target
-                            target
-                        } catch (error: Exception) { target.delete(); throw error }
-                    }
-                }
                 check(latestAllowed())
-                MessageImageDecoder.decodeFile(local, edge)
+                val file = byKey[key] ?: error("Unknown file")
+                ChatMediaCache.loadImage(context, accountScope, key, edge, downloads, { latestAllowed() }) { fresh(file) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
         }
@@ -176,7 +178,7 @@ internal fun ChannelFiles(
             var local: File? = null
             try {
                 val remote = fresh(file)
-                val destination = withContext(Dispatchers.IO) { File.createTempFile("save-", ".download", directory) }
+                val destination = withContext(Dispatchers.IO) { File.createTempFile("save-", ".download", context.cacheDir) }
                 local = destination
                 withContext(Dispatchers.IO) { destination.outputStream().use { downloads.copy(remote, it) { latestAllowed() } } }
                 check(latestAllowed())
@@ -188,38 +190,48 @@ internal fun ChannelFiles(
             finally { local?.delete(); busy = null }
         }
     }
-    val copying = remember(directory) { ConcurrentHashMap<String, Job>() }
+    val copying = remember(accountScope, ids) { ConcurrentHashMap<String, Job>() }
     /**
-     * Where a video plays from: the copy kept in this post's cache or, until that arrives, the file
-     * itself, read as it plays, while the copy is fetched for the next time. Null when it can't be
-     * read. With [again], the copy kept before is fetched anew.
+     * Where a video plays from: the copy kept in the persistent media cache or, until that arrives,
+     * the file itself, read as it plays, while the copy is fetched for the next time.
      */
     suspend fun video(key: String, again: Boolean): MessageVideo? = try {
         val file = byKey[key] ?: error("Unknown file")
-        if (again) { copying.remove(key)?.cancel(); cached.remove(key)?.delete() }
-        val local = cached[key]?.takeIf { it.isFile }
+        val local = withContext(Dispatchers.IO) {
+            if (again) {
+                copying.remove(key)?.cancel()
+                ChatMediaCache.deleteDiskFile(context, accountScope, key)
+                null
+            } else ChatMediaCache.existingDiskFile(context, accountScope, key)
+        }
         if (local != null) MessageVideo { it.setDataSource(local.absolutePath) }.takeIf { latestAllowed() }
         else {
             val remote = fresh(file)
             if (copying[key]?.isActive != true) copying[key] = scope.launch(Dispatchers.IO) {
-                val target = File.createTempFile("video-", ".${file.file.fileName.substringAfterLast('.', "mp4")}", directory)
                 try {
-                    target.outputStream().use { downloads.copy(remote, it) { latestAllowed() } }
-                    cached[key] = target
-                } catch (_: Exception) { target.delete() }
+                    val temp = File.createTempFile("video-", ".tmp", ChatMediaCache.diskDir(context))
+                    try {
+                        temp.outputStream().use { downloads.copy(remote, it) { latestAllowed() } }
+                        ensureActive()
+                        check(latestAllowed())
+                        ChatMediaCache.commitDiskFile(context, accountScope, key, temp)
+                    } finally { temp.delete() }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* A failed cache write leaves the video stream usable. */ }
             }
             MessageVideo { it.setDataSource(RangedVideo(downloads, remote) { latestAllowed() }) }
         }
     } catch (cancelled: CancellationException) { throw cancelled }
     catch (_: Exception) { null }
     // A video's tile wears its first frame, as on iOS: read from the copy the viewer keeps, or else just the start of the file.
-    val frames: MessageImageLoader = remember(directory, retry, downloads, byKey.keys) {
+    val frames: MessageImageLoader = remember(accountScope, retry, downloads, byKey.keys) {
         { key, edge ->
             try {
                 val file = byKey[key.removeSuffix(FRAME)] ?: error("Unknown file")
-                val remote = fresh(file)
+                val localVideo = ChatMediaCache.existingDiskFile(context, accountScope, file.key)
+                val remote = if (localVideo != null) null else fresh(file)
                 withContext(Dispatchers.IO) {
-                    VideoFrames.first(cached[file.key]?.takeIf { it.isFile }, { RangedVideo(downloads, remote) { latestAllowed() } }, edge)
+                    VideoFrames.first(localVideo, { RangedVideo(downloads, requireNotNull(remote)) { latestAllowed() } }, edge)
                 }?.takeIf { latestAllowed() }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
@@ -229,29 +241,29 @@ internal fun ChannelFiles(
     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.testTag("channel-files")) {
         val lone = files.lone
-        if (lone != null) LoneImage(lone, loader, mine) { pager = 0 }
+        if (lone != null) LoneImage(lone, loader, accountScope, mine) { pager = 0 }
         else if (files.media.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                files.media.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-                        row.forEach { file ->
-                            // A video opens in the viewer with the post's images, as on iOS.
-                            Tile(file, loader, frames, busy == file.key) { if (idle) pager = files.media.indexOf(file) }
-                        }
-                    }
+            FlowRow(
+                maxItemsInEachRow = 3,
+                horizontalArrangement = Arrangement.spacedBy(GAP),
+                verticalArrangement = Arrangement.spacedBy(GAP),
+            ) {
+                files.media.forEachIndexed { index, file ->
+                    Tile(file, loader, frames, accountScope, busy == file.key) { if (idle) pager = index }
                 }
             }
         }
         files.others.forEach { file -> Chip(file.file.fileName, busy == file.key, enabled = idle) { download(file) } }
+        if (loading) M3eLoadingIndicator(size = 20.dp)
         // None could be read: the names the post carried, as iOS shows them.
         if (!loading && loaded.values.all { it.isEmpty() } && missing.isNotEmpty())
             groups.flatMap { it.names }.forEach { Chip(it, busy = false, enabled = false) {} }
         if (failed) Text(stringResource(R.string.chats_file_save_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (!loading && missing.isNotEmpty()) TextButton(enabled = idle, onClick = { failed = false; retry++ }) { Text(stringResource(R.string.chats_retry_attachments)) }
+        if (!loading && missing.isNotEmpty()) NuphosActionButton(enabled = idle, onClick = { failed = false; retry++ }) { Text(stringResource(R.string.chats_retry_attachments)) }
     }
     if (pager >= 0 && files.media.isNotEmpty()) {
         val media = files.media.map { it.key }
-        MessageImagePager(media, pager.coerceAtMost(media.lastIndex), loader = loader, names = files.media.map { it.file.fileName },
+        MessageImagePager(media, pager.coerceAtMost(media.lastIndex), loader = loader, cacheScope = "channel:$accountScope", names = files.media.map { it.file.fileName },
             videos = files.media.filter { it.file.isVideo }.map { it.key }.toSet(),
             videoLoader = ::video,
             onSaveVideo = { key -> byKey[key]?.let { if (idle) download(it) } },
@@ -266,8 +278,8 @@ internal fun ChannelFiles(
 }
 
 @Composable
-private fun LoneImage(file: PostFile, loader: MessageImageLoader, mine: Boolean, onOpen: () -> Unit) {
-    val load by imageLoad(file.key, 1024, loader)
+private fun LoneImage(file: PostFile, loader: MessageImageLoader, accountScope: String, mine: Boolean, onOpen: () -> Unit) {
+    val load by imageLoad(file.key, 1024, loader, cacheKey = "channel:$accountScope:${file.key}")
     val shape = RoundedCornerShape(12.dp)
     // The frame takes the image's shape, with its longer side at LONE, so there's no empty band around a wide one.
     Box(Modifier.widthIn(max = LONE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -280,7 +292,11 @@ private fun LoneImage(file: PostFile, loader: MessageImageLoader, mine: Boolean,
                     if (ratio >= 1f) Modifier.width(LONE).aspectRatio(ratio) else Modifier.height(LONE).aspectRatio(ratio)),
                     contentScale = ContentScale.Fit)
             }
-            else -> Box(open.size(LONE * 0.75f, LONE).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+            else -> Box(open.size(LONE * 0.75f, LONE).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .semantics { if (result == ImageLoad.Unavailable) contentDescription = file.file.fileName }, contentAlignment = Alignment.Center) {
+                if (result == ImageLoad.Loading) M3eLoadingIndicator(size = 24.dp)
+                else Text(stringResource(R.string.chat_image_unavailable), style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
@@ -288,15 +304,25 @@ private fun LoneImage(file: PostFile, loader: MessageImageLoader, mine: Boolean,
 private const val FRAME = "#frame"
 
 @Composable
-private fun Tile(file: PostFile, loader: MessageImageLoader, frames: MessageImageLoader, busy: Boolean, onOpen: () -> Unit) {
+private fun Tile(file: PostFile, loader: MessageImageLoader, frames: MessageImageLoader, accountScope: String, busy: Boolean, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.size(TILE).clip(shape).background(if (file.file.isVideo) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh)
         .border(1.dp, MaterialTheme.colorScheme.surfaceContainerHigh, shape)
         .clickable(onClickLabel = stringResource(R.string.chats_file_open, file.file.fileName), onClick = onOpen)
         .semantics { contentDescription = file.file.fileName }, contentAlignment = Alignment.Center) {
-        val load by imageLoad(if (file.file.isImage) file.key else file.key + FRAME, 256, if (file.file.isImage) loader else frames)
+        val sourceKey = if (file.file.isImage) file.key else file.key + FRAME
+        val load by imageLoad(
+            source = sourceKey,
+            edge = 256,
+            loader = if (file.file.isImage) loader else frames,
+            cacheKey = "channel:$accountScope:$sourceKey",
+        )
         (load as? ImageLoad.Ready)?.let { Image(it.bitmap, null, Modifier.fillMaxSize().testTag(if (file.file.isVideo) "video-frame" else "image-thumb"), contentScale = ContentScale.Crop) }
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (busy || (file.file.isImage && load == ImageLoad.Loading)) M3eLoadingIndicator(size = 20.dp)
+        else if (file.file.isImage && load == ImageLoad.Unavailable) Text(
+            stringResource(R.string.chat_image_unavailable), modifier = Modifier.padding(6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+        )
         else if (file.file.isVideo) Box(Modifier.size(28.dp).background(Color.Black.copy(alpha = .6f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
         }
@@ -308,7 +334,7 @@ private fun Chip(name: String, busy: Boolean, enabled: Boolean, onClick: () -> U
     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(enabled = enabled, onClickLabel = stringResource(R.string.chats_file_save, name), onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        if (busy) M3eLoadingIndicator(size = 16.dp)
         else Icon(Icons.Outlined.InsertDriveFile, null, Modifier.size(18.dp))
         Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
     }

@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,13 +19,13 @@ import ai.nuphos.android.data.TransferDownloadFile
 import ai.nuphos.android.data.TransferDownloadGroup
 import ai.nuphos.android.data.TransferDownloads
 import ai.nuphos.android.model.TransferUpload
+import ai.nuphos.android.ui.LocalAuthSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /** Sent uploads resolve through the same team-scoped API as iOS; credentials never reach storage. */
 @Composable
@@ -41,14 +42,15 @@ internal fun TransferCard(
         return
     }
     val context = LocalContext.current
+    val accountScope = LocalAuthSession.current.user?.id ?: "anon"
     val scope = rememberCoroutineScope()
-    val directory = remember(attachment.groupId) { File.createTempFile("transfer-", "", context.cacheDir).apply { delete(); mkdirs() } }
-    val cached = remember(directory) { ConcurrentHashMap<String, File>() }
-    DisposableEffect(directory) { onDispose { directory.deleteRecursively() } }
     val latestAllowed by rememberUpdatedState(allowed)
     val latestLoad by rememberUpdatedState(loadGroup)
-    var files by remember(attachment.groupId) { mutableStateOf<List<TransferDownloadFile>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    val initial = remember(accountScope, attachment.groupId) {
+        ChatMediaCache.getGroupFiles(accountScope, attachment.groupId)
+    }
+    var files by remember(accountScope, attachment.groupId) { mutableStateOf(initial.orEmpty()) }
+    var loading by remember(accountScope, attachment.groupId) { mutableStateOf(initial == null) }
     var unavailable by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -78,14 +80,16 @@ internal fun TransferCard(
             finally { file.delete() }
         }
     }
-    LaunchedEffect(attachment.groupId, retry) {
+    LaunchedEffect(accountScope, attachment.groupId, retry) {
+        if (retry == 0 && initial != null) return@LaunchedEffect
         loading = true
         unavailable = false
         try {
             val group = latestLoad()
             check(latestAllowed())
-            files = group.readyFiles(attachment.groupId)
-            unavailable = files.isEmpty()
+            val ready = ChatMediaCache.readyFiles(accountScope, attachment.groupId, group)
+            files = ready
+            unavailable = ready.isEmpty() || ready.size < group.files.size
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { files = emptyList(); unavailable = true }
         finally { loading = false }
@@ -96,22 +100,11 @@ internal fun TransferCard(
         check(latestAllowed())
         return file
     }
-    val imageLoader: MessageImageLoader = remember(directory, retry, downloads) {
+    val imageLoader: MessageImageLoader = remember(accountScope, attachment.groupId, retry, downloads) {
         { id, edge ->
             try {
-                check(latestAllowed())
-                // A copy already on disk is decoded again without re-signing its link.
-                val local = cached[id]?.takeIf { it.isFile } ?: withContext(Dispatchers.IO) {
-                    val remote = fresh(id)
-                    val file = File.createTempFile("image-", ".preview", directory)
-                    try {
-                        file.outputStream().use { downloads.copy(remote, it) { latestAllowed() } }
-                        cached[id] = file
-                        file
-                    } catch (error: Exception) { file.delete(); throw error }
-                }
-                check(latestAllowed())
-                MessageImageDecoder.decodeFile(local, edge)
+                ChatMediaCache.loadImage(context, accountScope, "${attachment.groupId}/$id", edge,
+                    downloads, { latestAllowed() }) { fresh(id) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
         }
@@ -119,20 +112,26 @@ internal fun TransferCard(
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(if (compact) 4.dp else 12.dp).widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!compact) Text(stringResource(R.string.composer_attachments), style = MaterialTheme.typography.labelMedium)
-            if (loading || unavailable) attachment.names.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if ((loading || unavailable) && files.isEmpty()) attachment.names.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (loading) Text(stringResource(R.string.composer_loading_attachments), style = MaterialTheme.typography.bodySmall)
             val pictures = files.filter { it.isImage }
-            if (pictures.isNotEmpty()) MessageImages(pictures.map { it.id }, "transfer.${attachment.groupId}", imageLoader, names = pictures.map { it.fileName },
+            if (pictures.isNotEmpty()) MessageImages(
+                pictures.map { it.id },
+                "transfer.${attachment.groupId}",
+                imageLoader,
+                names = pictures.map { it.fileName },
+                cacheScope = "transfer:$accountScope:${attachment.groupId}",
                 originalWriter = { id, destination ->
                     val remote = fresh(id)
                     destination.outputStream().use { downloads.copy(remote, it) { latestAllowed() } }
                     check(latestAllowed())
                     remote.safeName
-                })
+                },
+            )
             files.forEach { file ->
                 if (!compact) Text(file.fileName, style = MaterialTheme.typography.bodySmall)
                 val saveLabel = stringResource(R.string.composer_save_file, file.fileName)
-                TextButton(modifier = Modifier.semantics { contentDescription = saveLabel },
+                NuphosActionButton(modifier = Modifier.semantics { contentDescription = saveLabel },
                     enabled = busy == null && pendingSave == null, onClick = {
                     busy = file.id
                     failed = false
@@ -140,7 +139,7 @@ internal fun TransferCard(
                         var local: File? = null
                         try {
                             val remote = fresh(file.id)
-                            val destination = withContext(Dispatchers.IO) { File.createTempFile("save-", ".download", directory) }
+                            val destination = withContext(Dispatchers.IO) { File.createTempFile("save-", ".download", context.cacheDir) }
                             local = destination
                             withContext(Dispatchers.IO) { destination.outputStream().use { downloads.copy(remote, it) { latestAllowed() } } }
                             check(latestAllowed())
@@ -156,9 +155,9 @@ internal fun TransferCard(
                     Text(if (busy == file.id) stringResource(R.string.composer_downloading) else if (compact) file.fileName else saveLabel)
                 }
             }
-            if (unavailable) Text(stringResource(R.string.composer_attachments_expired), style = MaterialTheme.typography.bodySmall)
+            if (unavailable && files.isEmpty()) Text(stringResource(R.string.composer_attachments_expired), style = MaterialTheme.typography.bodySmall)
             if (failed) Text(stringResource(R.string.composer_save_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (unavailable || failed) TextButton(enabled = !loading && busy == null, onClick = { failed = false; retry++ }) { Text(stringResource(R.string.composer_retry_attachments)) }
+            if (unavailable || failed) NuphosActionButton(enabled = !loading && busy == null, onClick = { failed = false; retry++ }) { Text(stringResource(R.string.composer_retry_attachments)) }
         }
     }
 }

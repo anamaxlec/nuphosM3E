@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">Offline</string>
     <string name="account_notifications">Notifikasi</string>
     <string name="computer_notifications_load_failed">Tidak dapat memuat komputer.</string>
+    <string name="account_local_push_title">Notifikasi latar belakang (tanpa Firebase)</string>
+    <string name="account_local_push_help">Periksa balasan Bot, permintaan persetujuan, dan pembaruan tugas di latar belakang tanpa Firebase.</string>
+    <string name="local_push_status_channel">Layanan notifikasi latar belakang</string>
+    <string name="local_push_status_title">Notifikasi Nuphos aktif</string>
+    <string name="local_push_status_body">Memeriksa balasan dan permintaan persetujuan baru.</string>
+    <string name="local_push_decision_body">Perlu masukan Anda</string>
+    <string name="local_push_task_updated_body">Tugas diperbarui</string>
 </resources>

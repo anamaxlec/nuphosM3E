@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import androidx.browser.customtabs.CustomTabsIntent
@@ -12,9 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -245,17 +246,19 @@ internal fun OnboardingConnectorActions(
     ) {
         for (connector in items) {
             if (connector.key in connected) {
-                if (connector.key !in tried) OutlinedButton(onClick = { tryConnector(connector) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                if (connector.key !in tried) NuphosActionButton(onClick = { tryConnector(connector) }, contentPadding = PaddingValues(horizontal = 16.dp)) {
                     Text(stringResource(R.string.onboarding_connector_try, connector.title))
                 }
             } else {
-                OutlinedButton(
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                NuphosActionButton(
                     onClick = { scope.launch { connect(connector) } },
                     enabled = active == null && connectors.connectingPersonal == null && choosing == null,
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier.testTag("onboarding.connect.${connector.key}"),
                 ) {
-                    if (active == connector.key || connectors.connectingPersonal == connector.key) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    if (active == connector.key || connectors.connectingPersonal == connector.key) M3eLoadingIndicator(size = 18.dp)
                     else Text(stringResource(R.string.onboarding_connector_connect, connector.title))
                 }
             }

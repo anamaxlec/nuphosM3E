@@ -29,7 +29,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -134,8 +138,11 @@ class TaskComposerParityDeviceTest {
         ),
     )
 
+    private lateinit var focusManager: androidx.compose.ui.focus.FocusManager
+
     private fun renderComposer(
         suggestion: String? = null,
+        runtimeLabel: String = "Claude Code · MacBook Pro",
         isStreaming: Boolean = false,
         followsBot: Boolean = false,
         agentEnabled: Boolean = true,
@@ -148,6 +155,7 @@ class TaskComposerParityDeviceTest {
         compose.setContent {
             val context = LocalContext.current
             val view = LocalView.current
+            focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             val isDark = dark
             SideEffect {
                 val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
@@ -222,8 +230,8 @@ class TaskComposerParityDeviceTest {
                                 taskComposer = true,
                                 followsBot = followsBot,
                                 agentProvider = "claude-code",
-                                agentLabel = "Claude Code · MacBook Pro",
-                                agentDescription = "Switch runtime, Claude Code · MacBook Pro",
+                                agentLabel = runtimeLabel,
+                                agentDescription = "Switch runtime, $runtimeLabel",
                                 agentEnabled = agentEnabled,
                                 onChooseAgent = onChooseAgent,
                                 modelSettings = settings,
@@ -255,6 +263,108 @@ class TaskComposerParityDeviceTest {
         compose.onAllNodesWithText("Sonnet 4.6", substring = true).fetchSemanticsNodes().isNotEmpty()
     }
 
+    @Test fun emptyComposerOnlyShowsSettingsWhileExpanded() {
+        renderComposer()
+        val field = compose.onNodeWithContentDescription("Ask Nuphos anything")
+        compose.onNodeWithTag("composer-settings").assertDoesNotExist()
+        capture("00-collapsed")
+        field.performClick()
+        waitForModel()
+        compose.onNodeWithTag("composer-settings").assertIsDisplayed()
+        compose.onNodeWithTag("chat-composer-surface").performTouchInput { swipeDown() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("composer-settings").fetchSemanticsNodes().isEmpty() }
+        field.assertIsNotFocused().performClick().performTextInput("Draft")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        field.assertTextContains("Draft")
+        compose.onNodeWithTag("composer-settings").assertIsDisplayed()
+    }
+
+    @Test fun editorStaysInsideTheSurfaceAndMovesContinuouslyInBothDirections() {
+        renderComposer()
+        val field = compose.onNodeWithContentDescription("Ask Nuphos anything")
+        val surface = compose.onNodeWithTag("chat-composer-surface")
+        val attach = compose.onNodeWithTag("composer-attach")
+        val record = InstrumentationRegistry.getArguments().getString("captureComposerMotion") == "true"
+        val collapsed = surface.fetchSemanticsNode().boundsInRoot.height
+        val fieldHeight = field.fetchSemanticsNode().boundsInRoot.height
+        val buttonInset = surface.fetchSemanticsNode().boundsInRoot.bottom - attach.fetchSemanticsNode().boundsInRoot.bottom
+        fun frames(): List<Float> = List(22) {
+            compose.mainClock.advanceTimeByFrame()
+            val box = surface.fetchSemanticsNode().boundsInRoot
+            val editor = field.fetchSemanticsNode().boundsInRoot
+            val button = attach.fetchSemanticsNode().boundsInRoot
+            assertEquals("The whole editor stays visible", fieldHeight, editor.height, 2f)
+            assertTrue("Editor clipped at frame $it: $editor in $box", editor.top >= box.top - 1 && editor.bottom <= box.bottom + 1)
+            assertEquals("Button must stay anchored to the bottom", buttonInset, box.bottom - button.bottom, 2f)
+            if (record) Thread.sleep(32)
+            box.height
+        }
+        compose.mainClock.autoAdvance = false
+        try {
+            field.performClick()
+            val opening = frames()
+            val expanded = opening.last()
+            assertTrue(expanded > collapsed)
+            assertTrue("Opening skipped intermediate heights", opening.distinct().size >= 4)
+            assertTrue("Opening rebounded: $opening", opening.zipWithNext().all { (a, b) -> b >= a - 1 })
+            compose.onNodeWithTag("composer-settings").assertIsDisplayed()
+            compose.runOnIdle { focusManager.clearFocus() }
+            val closing = frames()
+            assertTrue("Closing skipped intermediate heights", closing.distinct().size >= 4)
+            assertTrue("Closing rebounded: $closing", closing.zipWithNext().all { (a, b) -> b <= a + 1 })
+            assertEquals(collapsed, closing.last(), 1f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithTag("composer-settings").assertDoesNotExist()
+    }
+
+    @Test fun attachmentMenuPreservesTheEmptyEditorsLayout() {
+        renderComposer()
+        val field = compose.onNodeWithContentDescription("Ask Nuphos anything")
+        val settings = compose.onNodeWithTag("composer-settings")
+        val surface = compose.onNodeWithTag("chat-composer-surface")
+        fun openMenu() {
+            compose.onNodeWithTag("composer-attach").performClick()
+            compose.onNodeWithTag("composer-attach-photos").assertIsDisplayed()
+        }
+        openMenu()
+        settings.assertDoesNotExist()
+        androidx.test.espresso.Espresso.pressBack()
+        settings.assertDoesNotExist()
+
+        field.performClick()
+        waitForModel()
+        val height = surface.fetchSemanticsNode().boundsInRoot.height
+        openMenu()
+        capture("00-expanded-attachments")
+        settings.assertIsDisplayed()
+        assertEquals(height, surface.fetchSemanticsNode().boundsInRoot.height, 1f)
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithTag("composer-attach-photos").assertDoesNotExist()
+        settings.assertIsDisplayed()
+        assertEquals(height, surface.fetchSemanticsNode().boundsInRoot.height, 1f)
+    }
+
+    @Test fun longRuntimeWrapsInSettingsAndLeavesModelVisibleInToolbar() {
+        val runtime = "Claude Code · MacBook Pro in the mobile development and integration workspace"
+        renderComposer(followsBot = true, runtimeLabel = runtime)
+        compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
+        waitForModel()
+        compose.onNodeWithTag("composer-settings").assertTextContains("Sonnet 4.6")
+        compose.openComposerSettings()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(runtime, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {
+                assertTrue(it(layouts))
+            }
+        val layout = layouts.single()
+        assertTrue(layout.lineCount > 1 && !layout.hasVisualOverflow)
+        assertTrue(!layout.isLineEllipsized(layout.lineCount - 1))
+        capture("05-long-runtime")
+    }
+
     @Test fun openTaskSettingsChipAndPopoverAndSuggestion() {
         var runtimeTaps = 0
         renderComposer(
@@ -263,15 +373,14 @@ class TaskComposerParityDeviceTest {
         )
         compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
         waitForModel()
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.waitForIdle()
 
-        // iOS #7494: one chip for the runtime and the model, in place of a chip per setting.
+        // The visible label names the model. Accessibility preserves both the runtime and model.
         val chip = compose.onNodeWithTag("composer-settings").assertIsDisplayed()
             .assert(hasContentDescription("Composer settings"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Claude Code · MacBook Pro · Sonnet 4.6"))
         val maxPillHeightPx = with(compose.density) { 36.dp.toPx() }
-        assertTrue("Settings pill stays compact like iOS ComposerChip", chip.fetchSemanticsNode().boundsInRoot.height <= maxPillHeightPx)
+        assertTrue("Settings pill stays compact in the toolbar", chip.fetchSemanticsNode().boundsInRoot.height <= maxPillHeightPx)
         listOf("composer-chip-runtime", "composer-chip-model", "composer-chip-credentials", "composer-chip-computers", "composer-chip-mode")
             .forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
         compose.onNodeWithTag("composer-suggestion-chip").assertIsDisplayed()
@@ -370,10 +479,10 @@ class TaskComposerParityDeviceTest {
         renderComposer(followsBot = true)
         compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
         waitForModel()
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.openComposerSettings()
         compose.onNodeWithTag("composer-setting-runtime").assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithTag("composer-setting-model").assertIsDisplayed()
+        capture("04-model-only")
         compose.onNodeWithTag("composer-setting-permissions").assertDoesNotExist()
         compose.onNodeWithTag("composer-setting-credentials").assertDoesNotExist()
         compose.onNodeWithTag("composer-setting-computers").assertDoesNotExist()
@@ -382,7 +491,6 @@ class TaskComposerParityDeviceTest {
     @Test fun unsupportedModelConfigHidesModelRow() {
         renderComposer(modelStatus = "unsupported")
         compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.waitForIdle()
         compose.onNodeWithTag("composer-settings")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Claude Code · MacBook Pro"))

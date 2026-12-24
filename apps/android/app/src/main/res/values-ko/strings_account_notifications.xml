@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">오프라인</string>
     <string name="account_notifications">알림</string>
     <string name="computer_notifications_load_failed">컴퓨터를 불러올 수 없습니다.</string>
+    <string name="account_local_push_title">백그라운드 알림(Firebase 불필요)</string>
+    <string name="account_local_push_help">Firebase 없이 백그라운드에서 Bot 답장, 승인 요청, 작업 업데이트를 확인합니다.</string>
+    <string name="local_push_status_channel">백그라운드 알림 서비스</string>
+    <string name="local_push_status_title">Nuphos 알림 활성화됨</string>
+    <string name="local_push_status_body">새 답장과 승인 요청을 확인하고 있습니다.</string>
+    <string name="local_push_decision_body">입력이 필요합니다</string>
+    <string name="local_push_task_updated_body">작업이 업데이트되었습니다</string>
 </resources>

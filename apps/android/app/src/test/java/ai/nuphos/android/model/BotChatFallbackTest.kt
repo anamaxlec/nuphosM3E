@@ -22,6 +22,19 @@ class BotChatFallbackTest {
         assertEquals(setOf("kid", "grandkid"), ids)
     }
 
+    @Test fun indexHandlesReverseOrderAndRepeatedIdsWithoutFollowingCyclesForever() {
+        val rows = listOf(
+            conversation("kid", parent = "grandkid"),
+            conversation("grandkid", parent = "kid"),
+            conversation("kid", parent = "bot"),
+            conversation("sibling", parent = "other"),
+        )
+        val index = BotChatFallback.TaskIndex(rows)
+        assertEquals(listOf("kid", "grandkid"), index.descendants("bot").map { it.sessionId })
+        assertEquals(listOf("sibling"), index.descendants("other").map { it.sessionId })
+        assertTrue(index.descendants("empty").isEmpty())
+    }
+
     @Test fun detectsBottomRunningTaskCard() {
         val ref = EntityRef(EntityRef.Kind.thread, "kid-1")
         val running = ResolvedEntity(ref, accessible = true, title = "Draft checklist", status = "running", bot = false)

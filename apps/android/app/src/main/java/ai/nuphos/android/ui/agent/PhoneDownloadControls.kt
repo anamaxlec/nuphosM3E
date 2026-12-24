@@ -1,5 +1,7 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.R
 import ai.nuphos.android.phone.DownloadStatus
 import ai.nuphos.android.phone.RuntimeDelivery.Failure
@@ -12,11 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,23 +68,24 @@ internal fun PhoneDownloadControls(status: DownloadStatus, download: RuntimeDown
             color = if (status is DownloadStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (status is DownloadStatus.Progress) {
             val fraction = status.fraction
-            if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            if (fraction == null) M3eLinearProgress(Modifier.fillMaxWidth())
+            else M3eLinearProgress(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (status != DownloadStatus.Installing) {
-                TextButton(onClick = cancel, modifier = Modifier.testTag("this-phone-download-cancel")) {
+                NuphosActionButton(onClick = cancel, modifier = Modifier.testTag("this-phone-download-cancel")) {
                     Text(stringResource(if (status is DownloadStatus.Progress) R.string.phone_dl_cancel else R.string.cancel))
                 }
             }
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
             when (status) {
                 is DownloadStatus.Failed -> if (status.reason != Failure.Unsupported) {
-                    OutlinedButton(onClick = download::retry, modifier = Modifier.testTag("this-phone-download-retry")) {
+                    NuphosActionButton(onClick = download::retry, modifier = Modifier.testTag("this-phone-download-retry")) {
                         Text(stringResource(R.string.chat_retry))
                     }
                 }
-                DownloadStatus.Metered -> OutlinedButton(onClick = download::approveMetered) { Text(stringResource(R.string.agent_continue)) }
-                is DownloadStatus.Confirm -> OutlinedButton(onClick = {
+                DownloadStatus.Metered -> NuphosActionButton(onClick = download::approveMetered) { Text(stringResource(R.string.agent_continue)) }
+                is DownloadStatus.Confirm -> NuphosActionButton(onClick = {
                     confirming = status.id
                     download.confirm(status.id, launcher)
                 }) { Text(stringResource(R.string.agent_continue)) }

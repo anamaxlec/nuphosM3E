@@ -123,4 +123,17 @@
     <string name="chats_working_open">Open Task</string>
     <string name="chats_link_running_for">Running · %1$s</string>
     <string name="chats_link_no_access">No access</string>
+    <string name="chats_subtasks_running">%1$d running</string>
+    <string name="chats_subtasks_waiting">%1$d waiting</string>
+    <string name="chats_subtasks_running_waiting">%1$d running · %2$d waiting</string>
+    <string name="pins_subtasks_running">%1$d active</string>
+    <string name="pins_subtasks_waiting">%1$d waiting</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="one">%1$d background task running</item>
+        <item quantity="other">%1$d background tasks running</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="one">%1$d task waiting for input</item>
+        <item quantity="other">%1$d tasks waiting for input</item>
+    </plurals>
 </resources>

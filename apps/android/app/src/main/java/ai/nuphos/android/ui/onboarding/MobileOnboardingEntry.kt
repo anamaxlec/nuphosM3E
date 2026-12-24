@@ -2,11 +2,9 @@ package ai.nuphos.android.ui.onboarding
 
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.EaseOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -60,6 +58,7 @@ private enum class EntryPhase { Checking, Onboarding, Home }
  * [home] receives the first Bot's chat when the tour set one up, as iOS `firstBotChat`, so Home opens on it.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 internal fun MobileOnboardingEntry(
     user: NuphosUser,
     token: String,
@@ -89,9 +88,10 @@ internal fun MobileOnboardingEntry(
         phase = check(context, account, token, currentToken)
     }
 
+    val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = phase,
-        transitionSpec = { fadeIn(tween(250, easing = EaseOut)) togetherWith fadeOut(tween(250, easing = EaseOut)) },
+        transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) },
         label = "onboarding-entry",
     ) { shown ->
         when (shown) {

@@ -19,8 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,16 +62,14 @@ fun PageEmptyState(
  * iOS `SetupEmptyState` (Theme.swift): the Nuphos mark at 40dp, a title, a message and a filled action
  * (`DesignPrimaryButtonStyle`: 48dp tall, 16dp sides, radius 10, callout medium on the heading fill) 4dp lower.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SetupEmptyState(title: String, message: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier,
     tag: String = "setup.empty") {
     EmptyColumn(modifier.testTag(tag)) {
         Image(painterResource(R.drawable.nuphos_icon), null, Modifier.size(40.dp))
         EmptyLines(title, message)
-        Button(onClick = onAction, modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp).testTag("$tag.action"),
-            shape = NuphosRadius.button, contentPadding = PaddingValues(horizontal = 16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = LocalChatCanvas.current)) {
+        NuphosActionButton(tone = ActionTone.Primary, onClick = onAction, modifier = Modifier.padding(top = 4.dp).heightIn(min = 52.dp).testTag("$tag.action"), contentPadding = PaddingValues(horizontal = 24.dp)) {
             Text(action, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }

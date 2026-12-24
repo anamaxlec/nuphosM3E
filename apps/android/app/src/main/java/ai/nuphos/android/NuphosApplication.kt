@@ -49,12 +49,22 @@ class NuphosApplication : Application() {
         privacyPreferences.edit().putBoolean("sendUsageData", enabled).apply()
     }
 
+    /** Firebase-free background real-time notification fallback for sideload M3E builds. */
+    var localPushEnabled by mutableStateOf(false)
+        private set
+
+    fun updateLocalPush(enabled: Boolean) {
+        localPushEnabled = enabled
+        ai.nuphos.android.notifications.LocalPushMonitor.setEnabled(this, enabled)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Debug builds log main-thread disk and network work and leaked closeables; nothing is penalised beyond logcat.
         if (BuildConfig.DEBUG) ai.nuphos.android.debug.StrictModePolicy.install()
         sendUsageData = privacyPreferences.getBoolean("sendUsageData", true)
         botAvatarsEnabled = appearancePreferences.getBoolean("botAvatars", true)
+        localPushEnabled = ai.nuphos.android.notifications.LocalPushMonitor.isEnabled(this)
         ai.nuphos.android.model.Words.context = this
         getSharedPreferences("nuphos.backend", MODE_PRIVATE).getString("origin", null)?.let {
             runCatching { ai.nuphos.android.data.BackendOrigin.select(it) }
@@ -69,7 +79,11 @@ class NuphosApplication : Application() {
         authSession = AuthSession(this, tokenStore)
         localNotifications = ai.nuphos.android.notifications.LocalNotifications(this, { authSession.user?.id }, { authSession.aiAllowed })
         pushNotifications = ai.nuphos.android.notifications.PushNotifications(this)
-        ai.nuphos.android.session.AiAccess.onRevoked = { pushNotifications.reset(clearPending = false); incomingShares.identityReset() }
+        ai.nuphos.android.session.AiAccess.onRevoked = {
+            pushNotifications.reset(clearPending = false)
+            ai.nuphos.android.ui.chat.ChatMediaCache.clearAll(this)
+            incomingShares.identityReset()
+        }
         authSession.onIdentityReset = {
             // The phone's own runtime never keeps serving the previous account (#6328).
             ai.nuphos.android.phone.PhoneRuntime.identityReset()
@@ -81,7 +95,8 @@ class NuphosApplication : Application() {
             ai.nuphos.android.session.BotShareShortcuts.forgetAll(this)
             // The Bot widgets show Sign in to Nuphos, never the last account's posts (#5803).
             ai.nuphos.android.widget.BotWidgets.clear(this)
-            // Downloaded attachments must not outlive the account that could read them.
+            // Downloaded attachments and decoded image caches must not outlive the account that could read them.
+            ai.nuphos.android.ui.chat.ChatMediaCache.clearAll(this)
             cacheDir.listFiles { file -> file.name.startsWith("transfer-") }?.forEach { it.deleteRecursively() }
         }
         authSession.awaitIdentityCleanup = { incomingShares.awaitIdle() }

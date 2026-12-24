@@ -10,23 +10,29 @@ import ai.nuphos.android.session.RuntimeObservation
  * and the chat renders no other live progress indicator.
  */
 object BotChatFallback {
-    /** Direct and nested Tasks dispatched under [botId], excluding Bots and channels. */
-    fun descendants(botId: String, conversations: List<AgentConversation>): List<AgentConversation> {
-        val ids = mutableSetOf<String>()
-        var grew = true
-        while (grew) {
-            grew = false
-            for (row in conversations) {
-                if (row.isBot || row.isChannel || row.sessionId in ids) continue
-                val parent = row.parentSessionId
-                if (parent == botId || (parent != null && parent in ids)) {
-                    ids.add(row.sessionId)
-                    grew = true
-                }
+    /** Build once per conversation list, shared by the shelf and visible rows. */
+    class TaskIndex(conversations: List<AgentConversation>) {
+        private val children = conversations.asSequence()
+            .filter { !it.isBot && !it.isChannel && it.parentSessionId != null }
+            .groupBy { it.parentSessionId }
+
+        fun descendants(botId: String): List<AgentConversation> {
+            val direct = children[botId] ?: return emptyList()
+            val seen = mutableSetOf(botId)
+            val result = mutableListOf<AgentConversation>()
+            val queue = ArrayDeque(direct)
+            while (queue.isNotEmpty()) {
+                val row = queue.removeFirst()
+                if (!seen.add(row.sessionId)) continue
+                result.add(row)
+                children[row.sessionId]?.let(queue::addAll)
             }
+            return result
         }
-        return conversations.filter { it.sessionId in ids }
     }
+
+    fun descendants(botId: String, conversations: List<AgentConversation>): List<AgentConversation> =
+        TaskIndex(conversations).descendants(botId)
 
     /** True when the latest post at the bottom already renders a running Task card. */
     fun hasBottomRunningTaskCard(posts: List<ChannelPost>, entities: Map<EntityRef, ResolvedEntity>): Boolean {

@@ -1,7 +1,14 @@
 package ai.nuphos.android.ui
 
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.draw.clip
 import ai.nuphos.android.data.NuphosApi
 import ai.nuphos.android.data.StepUp
 import ai.nuphos.android.R
@@ -61,6 +68,7 @@ import kotlinx.coroutines.launch
  * full six-digit code submits by itself. [onSubmit] throws when the code is
  * refused; its message then shows under the field.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MfaCodeForm(
     submitLabel: String,
@@ -92,7 +100,10 @@ fun MfaCodeForm(
         }
     }
     val palette = loginPalette()
-    // As iOS `MfaCodeEntry`: a filled field with centred monospaced digits, a capsule button, plain links.
+    val codeInteraction = remember { MutableInteractionSource() }
+    val codeFocused by codeInteraction.collectIsFocusedAsState()
+    val scheme = MaterialTheme.colorScheme
+    // Pure M3E tonal code input (`20.dp` corners, borderless `surfaceContainer`, crisp focus ring) + full-pill expressive button.
     val codeStyle = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicTextField(
@@ -105,26 +116,42 @@ fun MfaCodeForm(
                 if (completed) send(value)
             },
             singleLine = true,
-            textStyle = codeStyle.copy(color = palette.label),
-            cursorBrush = SolidColor(palette.label),
+            textStyle = codeStyle.copy(color = scheme.onSurface),
+            cursorBrush = SolidColor(scheme.primary),
+            interactionSource = codeInteraction,
             keyboardOptions = KeyboardOptions(keyboardType = if (recovery) KeyboardType.Ascii else KeyboardType.NumberPassword),
             modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("mfa.code"),
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().heightIn(min = LoginMetrics.FieldMinHeight)
-                    .background(palette.surface, LoginMetrics.FieldShape).padding(horizontal = LoginMetrics.FieldPadding),
-                    contentAlignment = Alignment.Center) {
+                val ringColor = when {
+                    error != null -> scheme.error
+                    codeFocused -> scheme.primary
+                    else -> null
+                }
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = LoginMetrics.FieldMinHeight)
+                        .clip(LoginMetrics.FieldShape)
+                        .background(if (codeFocused) scheme.surfaceContainerHigh else scheme.surfaceContainer, LoginMetrics.FieldShape)
+                        .then(if (ringColor != null) Modifier.border(2.dp, ringColor, LoginMetrics.FieldShape) else Modifier)
+                        .padding(horizontal = LoginMetrics.FieldPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (code.isEmpty()) Text(if (recovery) "xxxx-xxxx-xxxx-xxxx" else "000000", style = codeStyle,
-                        color = palette.placeholder, modifier = Modifier.clearAndSetSemantics {})
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.clearAndSetSemantics {})
                     inner()
                 }
             },
         )
-        error?.let { Text(it, style = LoginText.Footnote, color = palette.red, modifier = Modifier.testTag("mfa.error")) }
-        Button(onClick = { send(code) }, enabled = complete && !busy, shape = CircleShape, colors = palette.filledButton(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = MfaButtonHeight)) {
+        error?.let { Text(it, style = LoginText.Footnote, color = scheme.error, modifier = Modifier.testTag("mfa.error")) }
+        Button(
+            onClick = { send(code) },
+            enabled = complete && !busy,
+            shapes = ButtonDefaults.shapes(shape = CircleShape),
+            colors = palette.filledButton(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = MfaButtonHeight),
+        ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                M3eLoadingIndicator(size = 20.dp, color = LocalContentColor.current)
                 Spacer(Modifier.width(8.dp))
             }
             Text(if (busy) stringResource(R.string.shell_verifying) else submitLabel, style = LoginText.BodyMedium)
@@ -150,7 +177,7 @@ fun MfaCodeForm(
 }
 
 /** iOS `.controlSize(.large)` on a capsule `borderedProminent` button. */
-private val MfaButtonHeight = 50.dp
+private val MfaButtonHeight = 52.dp
 
 /** iOS's plain subheadline link: body ink, at the leading edge, in a 44 point row. */
 @Composable

@@ -68,12 +68,13 @@ import kotlin.math.roundToLong
 @Composable
 fun ToolCardView(card: ToolCard) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(20.dp)
     Surface(
         onClick = { open = true },
         shape = shape,
-        color = IosColor.raised,
-        border = BorderStroke(1.dp, IosColor.outline),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
@@ -136,19 +137,19 @@ fun ToolCardView(card: ToolCard) {
 
 @Composable
 private fun OpenBadge() {
-    // 28 high, radius 6, caption in the muted color with Lucide panel-right (12dp), as iOS (`ToolCard.swift:50-59`).
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, IosColor.outline),
-        color = Color.Transparent,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
-            Modifier.height(28.dp).padding(horizontal = 8.dp).testTag("tool-card-open"),
+            Modifier.height(30.dp).padding(horizontal = 10.dp).testTag("tool-card-open"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(stringResource(R.string.tool_card_open), style = IosText.caption, color = LocalMuted.current)
-            Icon(painterResource(R.drawable.tool_card_panel_right), null, Modifier.size(12.dp), tint = LocalMuted.current)
+            Text(stringResource(R.string.tool_card_open), style = IosText.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.tool_card_panel_right), null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

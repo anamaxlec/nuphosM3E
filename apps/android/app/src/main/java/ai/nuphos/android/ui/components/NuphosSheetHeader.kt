@@ -4,34 +4,28 @@ import ai.nuphos.android.R
 import ai.nuphos.android.ui.theme.IosText
 import ai.nuphos.android.ui.theme.NuphosTheme
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +81,8 @@ fun NuphosSheetHeader(
     closeContentDescription: String = "",
     titleModifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
+    /** Inset of the leading/action pills from the sheet edge; sheets with inset cards pass their content inset so both line up. */
+    horizontalPadding: Dp = NuphosSheetHeaderDefaults.HorizontalPadding,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Layout(
@@ -94,7 +90,7 @@ fun NuphosSheetHeader(
             .fillMaxWidth()
             .padding(top = NuphosSheetHeaderDefaults.TopInset)
             .heightIn(min = NuphosSheetHeaderDefaults.Height)
-            .padding(horizontal = NuphosSheetHeaderDefaults.HorizontalPadding),
+            .padding(horizontal = horizontalPadding),
         content = {
             Box(Modifier.layoutId(SheetStartSlot)) {
                 when {
@@ -132,9 +128,10 @@ fun NuphosSheetHeader(
 }
 
 /**
- * A sheet header's text button (`Cancel`, `Done`, `Save`) as iOS 26 draws a toolbar button with a
- * title: the glass of [NuphosIconButton] stretched to a capsule around the label. [emphasized] is
- * the commit (`.confirmationAction`), drawn semibold.
+ * Pure Material 3 Expressive tonal text pill for sheet and floating dialog headers (`Cancel`,
+ * `Done`, `Save`): borderless chrome fill ([NuphosChromeDefaults], the same grey as every top-bar
+ * button and the bottom bar; `primary` when [emphasized]),
+ * full pill shape, 44dp height inside a 48dp touch target, and native M3 ripple.
  */
 @Composable
 fun NuphosSheetTextAction(
@@ -145,27 +142,26 @@ fun NuphosSheetTextAction(
     emphasized: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = NuphosIconButtonDefaults.TouchTarget, minHeight = NuphosIconButtonDefaults.TouchTarget)
-            .alpha(NuphosIconButtonDefaults.alphaFor(pressed, enabled))
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier = modifier.defaultMinSize(
+            minWidth = NuphosIconButtonDefaults.TouchTarget,
+            minHeight = NuphosIconButtonDefaults.TouchTarget,
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
+        NuphosActionButton(
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = source,
+            tone = if (emphasized) ActionTone.Primary else ActionTone.Chrome,
+            contentPadding = PaddingValues(horizontal = NuphosSheetHeaderDefaults.TextActionPadding, vertical = 0.dp),
+            modifier = Modifier
                 .heightIn(min = NuphosSheetHeaderDefaults.TextActionHeight)
-                .defaultMinSize(minWidth = NuphosIconButtonDefaults.Size)
-                .background(NuphosIconButtonDefaults.containerColor(), CircleShape)
-                .border(NuphosIconButtonDefaults.BorderWidth, NuphosIconButtonDefaults.borderColor(), CircleShape)
-                .padding(horizontal = NuphosSheetHeaderDefaults.TextActionPadding),
-            contentAlignment = Alignment.Center,
+                .defaultMinSize(minWidth = NuphosIconButtonDefaults.Size),
         ) {
             Text(
                 text,
-                style = IosText.body.copy(fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal),
-                color = NuphosIconButtonDefaults.contentColor(enabled),
+                style = IosText.subheadline.copy(fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium),
                 maxLines = 1,
             )
         }

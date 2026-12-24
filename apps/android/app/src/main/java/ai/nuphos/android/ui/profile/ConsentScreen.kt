@@ -1,8 +1,11 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,6 +17,7 @@ import ai.nuphos.android.ui.LocalAuthSession
 import androidx.compose.ui.res.stringResource
 import ai.nuphos.android.R
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ConsentScreen(user: NuphosUser) {
     val auth = LocalAuthSession.current
@@ -29,16 +33,21 @@ fun ConsentScreen(user: NuphosUser) {
         Text(stringResource(R.string.profile_consent_choice_body))
         TextButton(onClick = { uri.openUri("https://nuphos.ai/privacy") }) { Text(stringResource(R.string.profile_consent_read_privacy_policy)) }
         auth.consentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (auth.consentBusy) CircularProgressIndicator()
-        Button(onClick = { auth.setAIConsent(true) }, enabled = !auth.consentBusy && auth.consentVersion == AccountApi.AI_CONSENT_VERSION,
-            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_agree)) }
-        TextButton(onClick = { account = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_not_now)) }
-        TextButton(onClick = { auth.loadAIConsent() }, enabled = !auth.consentBusy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_retry)) }
+        if (auth.consentBusy) M3eLoadingIndicator(size = 28.dp)
+        NuphosActionButton(
+            tone = ActionTone.Primary,
+            onClick = { auth.setAIConsent(true) },
+            enabled = !auth.consentBusy && auth.consentVersion == AccountApi.AI_CONSENT_VERSION,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) { Text(stringResource(R.string.profile_consent_agree)) }
+        NuphosActionButton(onClick = { account = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_not_now)) }
+        NuphosActionButton(onClick = { auth.loadAIConsent() }, enabled = !auth.consentBusy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_retry)) }
     }
     if (account) ProfileSheet(user) { account = false }
 }
 
 /** An unavailable or incompatible lookup is not a request for a new consent decision. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ConsentRecoveryScreen(user: NuphosUser) {
     val auth = LocalAuthSession.current
@@ -48,10 +57,14 @@ fun ConsentRecoveryScreen(user: NuphosUser) {
         Text(stringResource(R.string.profile_consent_recovery_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.profile_consent_recovery_body))
         auth.consentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (auth.consentBusy) CircularProgressIndicator()
-        Button(onClick = { auth.loadAIConsent() }, enabled = !auth.consentBusy,
-            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_retry)) }
-        TextButton(onClick = { account = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_manage_account)) }
+        if (auth.consentBusy) M3eLoadingIndicator(size = 28.dp)
+        NuphosActionButton(
+            tone = ActionTone.Primary,
+            onClick = { auth.loadAIConsent() },
+            enabled = !auth.consentBusy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) { Text(stringResource(R.string.profile_consent_retry)) }
+        NuphosActionButton(onClick = { account = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_consent_manage_account)) }
     }
     if (account) ProfileSheet(user) { account = false }
 }

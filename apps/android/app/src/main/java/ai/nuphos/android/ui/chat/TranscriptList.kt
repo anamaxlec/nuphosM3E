@@ -152,12 +152,15 @@ internal fun TranscriptList(
                 Column(Modifier.padding(bottom = transcriptRowSpacing(row, rows.getOrNull(index + 1)))) { content(row) }
             }
         }
-        // iOS `latestButton` (TranscriptList.swift:189-203): a filled, neutral capsule with the Lucide arrow, 16 from the side and 12 up.
-        if (!following) Surface(
+        // Native M3E floating scroll-to-bottom button overlaid inside the transcript Box (0 vertical layout space).
+        ChatScrollToBottomButton(
+            visible = !following && state.canScrollForward,
+            contentDescription = scrollToLatest,
             onClick = { following = true; jumpRequest++ },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp + bottomInset).size(40.dp)
-                .semantics { contentDescription = scrollToLatest },
-            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface,
-        ) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.chat_lucide_arrow_down), null, Modifier.size(18.dp)) } }
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp + bottomInset),
+            buttonTag = "transcript-scroll-to-bottom",
+        )
     }
 }

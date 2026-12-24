@@ -1,5 +1,8 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.components.NuphosSwitch
 import ai.nuphos.android.R
 import ai.nuphos.android.data.AgentRuntimeApi
@@ -57,42 +60,53 @@ internal fun ComputerNotificationsSheet(token: String, teamId: String, onDismiss
             Text(stringResource(R.string.computer_notifications_intro_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.computer_notifications_intro))
             when {
-                loading -> CircularProgressIndicator()
+                loading -> M3eLoadingIndicator(size = 28.dp)
                 failed && !loaded -> Text(stringResource(R.string.computer_notifications_load_failed))
                 loaded && computers.isEmpty() -> Text(stringResource(R.string.computer_notifications_empty))
             }
-            computers.forEach { computer ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(computer.label)
-                        Text(stringResource(if (computer.online) R.string.computer_notifications_online
-                            else R.string.computer_notifications_offline))
-                    }
-                    NuphosSwitch(
-                        checked = computer.id in selected,
-                        enabled = loaded && !loading && computer.id !in saving,
-                        modifier = Modifier.testTag("computer-notifications.${computer.id}"),
-                        onCheckedChange = { enabled ->
-                            saving = saving + computer.id
-                            scope.launch {
-                                try {
-                                    subscriptions.set(computer.id, enabled)
-                                    selected = if (enabled) selected + computer.id else selected - computer.id
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (_: Exception) {
-                                    failed = true
-                                } finally {
-                                    saving = saving - computer.id
-                                }
+            if (computers.isNotEmpty()) M3eSegmentedItems(
+                computers.map { computer ->
+                    {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(computer.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    stringResource(if (computer.online) R.string.computer_notifications_online
+                                        else R.string.computer_notifications_offline),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        },
-                    )
-                }
-            }
+                            NuphosSwitch(
+                                checked = computer.id in selected,
+                                enabled = loaded && !loading && computer.id !in saving,
+                                modifier = Modifier.testTag("computer-notifications.${computer.id}"),
+                                onCheckedChange = { enabled ->
+                                    saving = saving + computer.id
+                                    scope.launch {
+                                        try {
+                                            subscriptions.set(computer.id, enabled)
+                                            selected = if (enabled) selected + computer.id else selected - computer.id
+                                        } catch (error: CancellationException) {
+                                            throw error
+                                        } catch (_: Exception) {
+                                            failed = true
+                                        } finally {
+                                            saving = saving - computer.id
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                },
+            )
             Text(stringResource(R.string.computer_notifications_help))
             if (failed) {
-                TextButton(enabled = saving.isEmpty(), onClick = { retry++ }) {
+                NuphosActionButton(enabled = saving.isEmpty(), onClick = { retry++ }) {
                     Text(stringResource(R.string.try_again), color = MaterialTheme.colorScheme.error)
                 }
             }

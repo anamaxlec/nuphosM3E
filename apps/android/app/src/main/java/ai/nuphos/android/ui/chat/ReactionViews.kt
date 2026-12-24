@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.R
 import ai.nuphos.android.model.EmojiCatalog
 import ai.nuphos.android.model.MessageReaction
@@ -32,7 +33,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -174,15 +177,28 @@ internal fun ReactionPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
         RecentReactionStore.remember(context, emoji)
         onPick(emoji)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.testTag("reaction-picker")) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("reaction-picker")) { dismiss ->
+        val onDismiss = dismiss
         Column(Modifier.fillMaxWidth().height(440.dp).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().testTag("reaction-recent"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 recent.forEach { emoji -> EmojiCell(emoji, null, Modifier.weight(1f, fill = false)) { pick(emoji) } }
             }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("reaction-search"), singleLine = true,
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().testTag("reaction-search"),
+                singleLine = true,
                 placeholder = { Text(stringResource(R.string.reactions_search)) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) }, shape = RoundedCornerShape(12.dp))
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+            )
             val loaded = catalog
             val groups = remember(loaded, query) { loaded?.search(query).orEmpty() }
             Box(Modifier.weight(1f).fillMaxWidth()) {

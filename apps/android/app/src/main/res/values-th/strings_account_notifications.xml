@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">ออฟไลน์</string>
     <string name="account_notifications">การแจ้งเตือน</string>
     <string name="computer_notifications_load_failed">โหลดคอมพิวเตอร์ไม่ได้</string>
+    <string name="account_local_push_title">การแจ้งเตือนเบื้องหลัง (ไม่ใช้ Firebase)</string>
+    <string name="account_local_push_help">ตรวจสอบข้อความตอบกลับจาก Bot คำขออนุมัติ และการอัปเดตงานในเบื้องหลังโดยไม่ใช้ Firebase</string>
+    <string name="local_push_status_channel">บริการแจ้งเตือนเบื้องหลัง</string>
+    <string name="local_push_status_title">เปิดการแจ้งเตือน Nuphos อยู่</string>
+    <string name="local_push_status_body">กำลังตรวจสอบข้อความตอบกลับและคำขออนุมัติใหม่</string>
+    <string name="local_push_decision_body">ต้องการคำตอบจากคุณ</string>
+    <string name="local_push_task_updated_body">อัปเดตงานแล้ว</string>
 </resources>

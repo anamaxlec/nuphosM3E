@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import ai.nuphos.android.readaloud.ReadAloud
 import ai.nuphos.android.ui.theme.IosColor
@@ -20,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,6 +108,7 @@ private object ReadAloudMetrics {
  * At the top of a chat while one of its replies is read aloud: a capsule saying so with a button that stops it.
  * Otherwise the reason the last reply could not be read, for a few seconds.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReadAloudStatus(scopeId: String, modifier: Modifier = Modifier) {
     val reading = ReadAloud.isReadingIn(scopeId)
@@ -116,11 +117,12 @@ internal fun ReadAloudStatus(scopeId: String, modifier: Modifier = Modifier) {
     // What was shown stays put while it slides away, rather than going blank first.
     val held = remember { HeldStatus() }
     if (visible) { held.reading = reading; held.notice = notice }
+    val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.fillMaxWidth(),
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+        exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
     ) {
         // Its own row above the transcript, so it never covers a message.
         Box(Modifier.fillMaxWidth().padding(bottom = ReadAloudMetrics.outerBottom), contentAlignment = Alignment.Center) {
@@ -200,7 +202,7 @@ private fun ReadAloudNotice(notice: ReadAloud.Notice, modifier: Modifier) {
             Text(text, style = IosText.subheadline, color = MaterialTheme.colorScheme.onSurface,
                 textAlign = if (install) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
-            if (install) TextButton(onClick = { ReadAloud.notice = null; ReadAloud.openVoiceInstaller(context) },
+            if (install) NuphosActionButton(onClick = { ReadAloud.notice = null; ReadAloud.openVoiceInstaller(context) },
                 modifier = Modifier.testTag("read-aloud-get-voices")) { Text(stringResource(R.string.read_aloud_get_voices)) }
         }
     }

@@ -1,6 +1,7 @@
 package ai.nuphos.android.ui.components
 
 import ai.nuphos.android.ui.theme.NuphosPressIndication
+import ai.nuphos.android.ui.theme.NuphosRippleIndication
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -37,5 +38,12 @@ class NuphosControlDefaultsTest {
     fun pressIndicationComparesByColor() {
         assertEquals(NuphosPressIndication(Color.Black), NuphosPressIndication(Color.Black))
         assertNotEquals(NuphosPressIndication(Color.Black), NuphosPressIndication(Color.White))
+    }
+
+    @Test
+    fun rippleIndicationComparesByColorAndBounds() {
+        assertEquals(NuphosRippleIndication(Color.Black), NuphosRippleIndication(Color.Black, bounded = true))
+        assertNotEquals(NuphosRippleIndication(Color.Black), NuphosRippleIndication(Color.White))
+        assertNotEquals(NuphosRippleIndication(Color.Black, bounded = true), NuphosRippleIndication(Color.Black, bounded = false))
     }
 }

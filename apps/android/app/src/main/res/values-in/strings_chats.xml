@@ -117,4 +117,15 @@
     <string name="chats_working_open">Buka tugas</string>
     <string name="chats_link_running_for">Berjalan · %1$s</string>
     <string name="chats_link_no_access">Tidak ada akses</string>
+    <string name="chats_subtasks_running">%1$d berjalan</string>
+    <string name="chats_subtasks_waiting">%1$d menunggu</string>
+    <string name="chats_subtasks_running_waiting">%1$d berjalan · %2$d menunggu</string>
+    <string name="pins_subtasks_running">%1$d aktif</string>
+    <string name="pins_subtasks_waiting">%1$d menunggu</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="other">%1$d tugas berjalan di latar belakang</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="other">%1$d tugas menunggu masukan</item>
+    </plurals>
 </resources>

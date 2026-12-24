@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.onboarding
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -30,8 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,15 +147,15 @@ internal fun NotificationsPage(animate: Boolean, next: () -> Unit, allowed: (Con
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LaterButton(onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.size(width = 96.dp, height = 48.dp).clip(shape).background(TourColors.surface)
-            .border(1.dp, TourColors.muted.copy(alpha = 0.2f), shape)
-            .clickable(role = Role.Button, onClick = onClick).testTag("onboarding.later"),
-        contentAlignment = Alignment.Center,
-    ) { Text(stringResource(R.string.onboarding_notifications_later), color = TourColors.heading, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+    NuphosActionButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 52.dp).testTag("onboarding.later"),
+    ) {
+        Text(stringResource(R.string.onboarding_notifications_later), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 // SF Pro's own line height (about 1.2 times the size) in the art, where SwiftUI sets no leading:

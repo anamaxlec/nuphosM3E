@@ -117,4 +117,15 @@
     <string name="chats_working_open">タスクを開く</string>
     <string name="chats_link_running_for">実行中 · %1$s</string>
     <string name="chats_link_no_access">アクセス権なし</string>
+    <string name="chats_subtasks_running">実行中 %1$d 件</string>
+    <string name="chats_subtasks_waiting">返信待ち %1$d 件</string>
+    <string name="chats_subtasks_running_waiting">実行中 %1$d 件 · 返信待ち %2$d 件</string>
+    <string name="pins_subtasks_running">実行中 %1$d 件</string>
+    <string name="pins_subtasks_waiting">返信待ち %1$d 件</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="other">%1$d 件のタスクをバックグラウンドで実行中</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="other">%1$d 件のタスクが入力待ちです</item>
+    </plurals>
 </resources>

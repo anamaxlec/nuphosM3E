@@ -1,6 +1,12 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.NuphosPlainIconButton
+import ai.nuphos.android.ui.theme.Fold
+import ai.nuphos.android.ui.theme.NuphosMotion
+import ai.nuphos.android.ui.theme.chevronSpec
 import ai.nuphos.android.R
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.*
@@ -26,8 +32,9 @@ internal fun RuntimeChoiceList(
     enabled: Boolean, devices: List<RuntimeDevice> = emptyList(), onDetail: ((AgentRuntime) -> Unit)? = null, onSelect: (AgentRuntime) -> Unit,
 ) {
     val groups = runtimeGroups(runtimes, devices)
-    var expanded by remember(selectedId) { mutableStateOf<String?>(null) }
-    var initialized by remember(selectedId) { mutableStateOf(false) }
+    val defaultExpanded = groups.firstOrNull { group -> group.runtimes.any { it.id == selectedId } }?.key ?: groups.firstOrNull()?.key
+    var expanded by remember(selectedId) { mutableStateOf(defaultExpanded) }
+    var initialized by remember(selectedId) { mutableStateOf(defaultExpanded != null) }
     LaunchedEffect(groups.map { it.key }, selectedId) {
         if (!initialized && groups.isNotEmpty()) {
             expanded = groups.firstOrNull { group -> group.runtimes.any { it.id == selectedId } }?.key ?: groups.first().key
@@ -36,10 +43,16 @@ internal fun RuntimeChoiceList(
     }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         groups.forEach { group ->
+            val isExpanded = expanded == group.key
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (isExpanded) 90f else 0f,
+                animationSpec = chevronSpec(),
+                label = "runtime-group-chevron",
+            )
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
                 Column {
-                    val groupState = stringResource(if (expanded == group.key) R.string.agent_expanded else R.string.agent_collapsed)
-                    Surface(onClick = { expanded = if (expanded == group.key) null else group.key },
+                    val groupState = stringResource(if (isExpanded) R.string.agent_expanded else R.string.agent_collapsed)
+                    Surface(onClick = { expanded = if (isExpanded) null else group.key },
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.semantics { stateDescription = groupState }) {
                         Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top,
@@ -57,39 +70,48 @@ internal fun RuntimeChoiceList(
                                             RuntimeResourceMeter(stringResource(R.string.agent_meter_mem), device.memory.percent.toDouble(), Modifier.weight(1f))
                                             RuntimeResourceMeter(stringResource(R.string.agent_meter_disk), device.disk.percent.toDouble(), Modifier.weight(1f))
                                         }
-                                        if (expanded == group.key) Text(stringResource(R.string.agent_memory_disk, runtimeCapacity(device.memory), runtimeCapacity(device.disk)),
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Fold(open = isExpanded) {
+                                            Text(stringResource(R.string.agent_memory_disk, runtimeCapacity(device.memory), runtimeCapacity(device.disk)),
+                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
-                            Icon(if (expanded == group.key) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
-                                stringResource(if (expanded == group.key) R.string.agent_collapse_computer else R.string.agent_expand_computer))
+                            Icon(
+                                Icons.Outlined.ChevronRight,
+                                stringResource(if (isExpanded) R.string.agent_collapse_computer else R.string.agent_expand_computer),
+                                modifier = Modifier.rotate(chevronRotation),
+                            )
                         }
                     }
-                    if (expanded == group.key) group.runtimes.forEach { runtime ->
-                        val displayName = runtime.local?.agentLabel ?: if (runtime.local != null) runtimeProviderName(runtime.provider) else runtime.label
-                        HorizontalDivider(Modifier.padding(start = 20.dp))
-                        val choice = if (runtime.id == selectedId) stringResource(R.string.agent_selected_runtime_named, runtime.label)
-                            else stringResource(R.string.agent_use_runtime_named, runtime.label)
-                        Surface(onClick = { onSelect(runtime) },
-                            enabled = enabled && runtime.selectable && runtime.local?.online != false && group.device?.online != false && quotas[runtime.id]?.needsSignIn != true,
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxWidth().semantics { selected = runtime.id == selectedId; role = Role.RadioButton; contentDescription = choice }) {
-                            Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RuntimeMark(runtime.provider, 20.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(displayName, style = MaterialTheme.typography.titleMedium)
-                                    if (displayName != runtimeProviderName(runtime.provider)) Text(runtimeProviderName(runtime.provider),
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    when {
-                                        runtime.local?.online == false -> Text(stringResource(R.string.agent_computer_offline), style = MaterialTheme.typography.bodySmall)
-                                        runtime.signedIn == false -> Text(stringResource(R.string.agent_sign_in_required), style = MaterialTheme.typography.bodySmall)
-                                        else -> RuntimeUsage(quotas[runtime.id], compact = true)
+                    Fold(open = isExpanded, instant = group.runtimes.size > NuphosMotion.LONG_FOLD_ROWS) {
+                        Column {
+                            group.runtimes.forEach { runtime ->
+                                val displayName = runtime.local?.agentLabel ?: if (runtime.local != null) runtimeProviderName(runtime.provider) else runtime.label
+                                HorizontalDivider(Modifier.padding(start = 20.dp))
+                                val choice = if (runtime.id == selectedId) stringResource(R.string.agent_selected_runtime_named, runtime.label)
+                                    else stringResource(R.string.agent_use_runtime_named, runtime.label)
+                                Surface(onClick = { onSelect(runtime) },
+                                    enabled = enabled && runtime.selectable && runtime.local?.online != false && group.device?.online != false && quotas[runtime.id]?.needsSignIn != true,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth().semantics { selected = runtime.id == selectedId; role = Role.RadioButton; contentDescription = choice }) {
+                                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 48.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        RuntimeMark(runtime.provider, 20.dp)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(displayName, style = MaterialTheme.typography.titleMedium)
+                                            if (displayName != runtimeProviderName(runtime.provider)) Text(runtimeProviderName(runtime.provider),
+                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            when {
+                                                runtime.local?.online == false -> Text(stringResource(R.string.agent_computer_offline), style = MaterialTheme.typography.bodySmall)
+                                                runtime.signedIn == false -> Text(stringResource(R.string.agent_sign_in_required), style = MaterialTheme.typography.bodySmall)
+                                                else -> RuntimeUsage(quotas[runtime.id], compact = true)
+                                            }
+                                        }
+                                        if (onDetail != null) NuphosPlainIconButton(onClick = { onDetail(runtime) }) { Icon(Icons.Outlined.Info, stringResource(R.string.agent_details_for, runtime.label)) }
+                                        if (runtime.id == selectedId) Icon(Icons.Outlined.Check, stringResource(R.string.agent_selected_runtime))
                                     }
                                 }
-                                if (onDetail != null) IconButton(onClick = { onDetail(runtime) }) { Icon(Icons.Outlined.Info, stringResource(R.string.agent_details_for, runtime.label)) }
-                                if (runtime.id == selectedId) Icon(Icons.Outlined.Check, stringResource(R.string.agent_selected_runtime))
                             }
                         }
                     }

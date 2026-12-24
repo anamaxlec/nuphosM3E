@@ -3,6 +3,9 @@ package ai.nuphos.android
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -17,7 +20,9 @@ import ai.nuphos.android.model.ChannelPost
 import ai.nuphos.android.model.ComposerAttachment
 import ai.nuphos.android.model.TransferUpload
 import ai.nuphos.android.session.ChannelSession
+import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.chats.ChannelTranscript
+import ai.nuphos.android.ui.chat.ChatMediaCache
 import ai.nuphos.android.ui.theme.NuphosTheme
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -41,6 +46,7 @@ class ChannelFilesFixtureDeviceTest {
     /** The viewer's place in the set: shown in the bar, or read out by the file button where the name takes the room. */
     private fun at(place: String) = hasText(place) or hasStateDescription(place)
     private val dark get() = InstrumentationRegistry.getArguments().getString("darkTheme") == "true"
+    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NuphosApplication
     private val fetched = ConcurrentHashMap<String, AtomicInteger>()
 
     private fun png(label: String, color: Int, width: Int = 300, height: Int = 300): ByteArray {
@@ -96,6 +102,8 @@ class ChannelFilesFixtureDeviceTest {
         text = text, uploads = uploads, downloads = downloads, sentAt = Instant.parse("2026-11-03T12:%02d:00Z".format(minute)))
 
     private fun render(posts: List<ChannelPost>? = null) {
+        // Each synthetic post starts with its own cold listing, even on repeated test runs.
+        ChatMediaCache.clearMemory()
         val session = ChannelSession("team", "chat-files", "release-planning", Transport())
         val posts = posts ?: listOf(
             post("p1", 0, "Single upload: the text sits below the image.", uploads = listOf(TransferUpload("gC1", listOf("five.png"))), agent = false),
@@ -108,7 +116,7 @@ class ChannelFilesFixtureDeviceTest {
         compose.setContent {
             NuphosTheme(darkTheme = dark) {
                 androidx.compose.material3.Surface {
-                    androidx.compose.runtime.CompositionLocalProvider(ai.nuphos.android.ui.LocalAgentStore provides agents) { ChannelTranscript(session, ChannelPost.items(posts, emptyList(), emptyList()), viewerId = "me", onLink = {}, downloads = storage) }
+                    androidx.compose.runtime.CompositionLocalProvider(ai.nuphos.android.ui.LocalAgentStore provides agents, LocalAuthSession provides app.authSession) { ChannelTranscript(session, ChannelPost.items(posts, emptyList(), emptyList()), viewerId = "me", onLink = {}, downloads = storage) }
                 }
             }
         }
@@ -126,7 +134,81 @@ class ChannelFilesFixtureDeviceTest {
     private fun words(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     private fun scrollTo(text: String) = compose.onNodeWithTag("channel-transcript").performScrollToNode(hasText(text))
 
+    @Test fun emptyAndPartialGroupsCanRecoverWithoutRefetchingSuccessfulGroups() {
+        ChatMediaCache.clearMemory()
+        val calls = mutableMapOf<String, Int>()
+        val groups = listOf("empty", "partial", "complete").map { TransferUpload(it, emptyList()) }
+        compose.setContent {
+            NuphosTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalAuthSession provides app.authSession) {
+                    ai.nuphos.android.ui.chats.ChannelFiles(groups, false, { id ->
+                        val count = (calls[id] ?: 0) + 1
+                        calls[id] = count
+                        val doc = file(id, "$id.txt", "text/plain")
+                        val files = when (id) {
+                            "empty" -> if (count == 1) emptyList() else listOf(doc)
+                            "partial" -> listOf(doc, doc.copy(id = "extra", fileName = "extra.txt",
+                                status = if (count == 1) "pending" else "ready"))
+                            else -> listOf(doc)
+                        }
+                        TransferDownloadGroup(id, "2099-01-01T00:00:00Z", files)
+                    }, { true }, storage)
+                }
+            }
+        }
+        compose.onNodeWithText("partial.txt").assertIsDisplayed()
+        compose.onNodeWithText("complete.txt").assertIsDisplayed()
+        compose.onNodeWithText("Retry attachments").performClick()
+        compose.onNodeWithText("extra.txt").assertIsDisplayed()
+        compose.onNodeWithText("empty.txt").assertIsDisplayed()
+        compose.onNodeWithText("Retry attachments").assertDoesNotExist()
+        assertEquals(mapOf("complete" to 1, "partial" to 2, "empty" to 2), calls)
+    }
+
+    @Test fun narrowGridWrapsWholeTilesAndKeepsThePagerOrder() {
+        val files = groups.getValue("gA1") + groups.getValue("gA2")
+        compose.setContent {
+            NuphosTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalAuthSession provides app.authSession) {
+                    Box(Modifier.width(190.dp)) {
+                        ai.nuphos.android.ui.chats.ChannelFiles(listOf(TransferUpload("narrow", emptyList())), false,
+                            { TransferDownloadGroup(it, "2099-01-01T00:00:00Z", files) }, { true }, storage)
+                    }
+                }
+            }
+        }
+        val one = bounds("one.png")
+        val three = bounds("three.png")
+        assertTrue(three.top > one.bottom)
+        assertEquals(one.width, three.width, 1f)
+        compose.onNodeWithContentDescription("three.png").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(at("3 / 3")).fetchSemanticsNodes().isNotEmpty() }
+        bar("Close").performClick()
+    }
+
+    @Test fun unreadableDiskImageIsReplacedByOneFreshDownload() {
+        val scope = app.authSession.user?.id ?: "anon"
+        val key = "corrupt/img1"
+        val temp = java.io.File.createTempFile("fixture-", ".tmp", ChatMediaCache.diskDir(app))
+        temp.writeText("truncated")
+        ChatMediaCache.commitDiskFile(app, scope, key, temp)
+        try {
+            kotlinx.coroutines.runBlocking {
+                repeat(2) {
+                    val bitmap = ChatMediaCache.loadImage(app, scope, key, 256, storage, { true }) {
+                        file("img1", "one.png", "image/png")
+                    }
+                    assertNotNull(bitmap)
+                }
+            }
+            assertEquals(1, fetched.getValue("img1").get())
+        } finally {
+            ChatMediaCache.deleteDiskFile(app, scope, key)
+        }
+    }
+
     @Test fun aPostsGroupsShareOneGridAndOnePager() {
+        ChatMediaCache.deleteDiskFile(app, app.authSession.user?.id ?: "anon", "gA2/img3")
         render()
         scrollTo("Two groups, all images:")
         compose.waitUntil(5_000) { (fetched["img3"]?.get() ?: 0) > 0 }

@@ -117,4 +117,15 @@
     <string name="chats_working_open">เปิดงาน</string>
     <string name="chats_link_running_for">กำลังทำงาน · %1$s</string>
     <string name="chats_link_no_access">ไม่มีสิทธิ์เข้าถึง</string>
+    <string name="chats_subtasks_running">กำลังทำ %1$d งาน</string>
+    <string name="chats_subtasks_waiting">รอตอบ %1$d งาน</string>
+    <string name="chats_subtasks_running_waiting">กำลังทำ %1$d งาน · รอตอบ %2$d งาน</string>
+    <string name="pins_subtasks_running">กำลังทำ %1$d งาน</string>
+    <string name="pins_subtasks_waiting">รอตอบ %1$d งาน</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="other">มีงานที่กำลังทำในเบื้องหลัง %1$d งาน</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="other">มีงานที่รอคำตอบ %1$d งาน</item>
+    </plurals>
 </resources>

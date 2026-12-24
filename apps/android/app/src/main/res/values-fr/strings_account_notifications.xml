@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">Hors ligne</string>
     <string name="account_notifications">Notifications</string>
     <string name="computer_notifications_load_failed">Impossible de charger les ordinateurs.</string>
+    <string name="account_local_push_title">Notifications en arrière-plan (sans Firebase)</string>
+    <string name="account_local_push_help">Vérifiez les réponses des Bots, les demandes d’approbation et les mises à jour des tâches en arrière-plan sans Firebase.</string>
+    <string name="local_push_status_channel">Service de notifications en arrière-plan</string>
+    <string name="local_push_status_title">Notifications Nuphos activées</string>
+    <string name="local_push_status_body">Recherche de nouvelles réponses et demandes d’approbation.</string>
+    <string name="local_push_decision_body">Votre réponse est requise</string>
+    <string name="local_push_task_updated_body">Tâche mise à jour</string>
 </resources>

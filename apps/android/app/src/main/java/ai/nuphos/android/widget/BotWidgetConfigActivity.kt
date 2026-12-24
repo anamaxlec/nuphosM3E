@@ -1,5 +1,6 @@
 package ai.nuphos.android.widget
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.ui.components.NuphosCheckbox
 import ai.nuphos.android.ui.components.NuphosScaffold
 import android.appwidget.AppWidgetManager
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,7 +86,7 @@ internal fun BotWidgetPicker(snapshot: BotWidgetSnapshot?, initial: List<String>
     var picked by remember { mutableStateOf(initial.take(limit)) }
     NuphosScaffold(topBar = {
         TopAppBar(title = { Text(stringResource(if (limit > 1) R.string.widget_bots_name else R.string.widget_bot_name)) },
-            actions = { TextButton({ onDone(picked) }, Modifier.testTag("widget-pick-done")) { Text(stringResource(R.string.done)) } })
+            actions = { NuphosActionButton({ onDone(picked) }, Modifier.testTag("widget-pick-done")) { Text(stringResource(R.string.done)) } })
     }) { padding ->
         LazyColumn(contentPadding = padding) {
             item {

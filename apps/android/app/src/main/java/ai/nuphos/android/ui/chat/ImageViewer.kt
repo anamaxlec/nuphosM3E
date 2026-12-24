@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseIn
@@ -205,6 +206,7 @@ internal fun MessageImagePager(images: List<String>, initialIndex: Int, onPage: 
     names: List<String?> = emptyList(),
     /** The thumbnails it opened from, to grow out of and shrink back into; without them it fades. */
     openers: ViewerOpeners? = null,
+    cacheScope: String? = null,
     onDismiss: () -> Unit) {
     val show = remember { ViewerShow() }
     val close = { show.closing = true }
@@ -233,7 +235,7 @@ internal fun MessageImagePager(images: List<String>, initialIndex: Int, onPage: 
                 Surface(Modifier.fillMaxSize()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(stringResource(R.string.chat_image_none))
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_image_close)) }
+                        NuphosActionButton(onClick = onDismiss) { Text(stringResource(R.string.chat_image_close)) }
                     }
                 }
                 return@CompositionLocalProvider
@@ -332,10 +334,11 @@ internal fun MessageImagePager(images: List<String>, initialIndex: Int, onPage: 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().graphicsLayer { alpha = show.fade.value }) {
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = show.settled && (video || !zoom.zoomed), beyondViewportPageCount = 0) { page ->
                         // Adjacent pages keep only placeholders, preventing multiple full-size decodes.
-                        if (page == pager.currentPage) key(page, images[page]) {
+                        if (page == pager.currentPage) key(page, cacheScope, images[page]) {
                             if (images[page] in videos && videoLoader != null)
                                 VideoPage(images[page], page, images.size, videoLoader, onSaveVideo?.let { save -> { save(images[page]) } })
-                            else ZoomImage(images[page], page, images.size, zoom, loader, show, openers?.preview(page), onEmpty = close)
+                            else ZoomImage(images[page], page, images.size, zoom, loader, show, openers?.preview(page),
+                                cacheKey = cacheScope?.let { "$it:${images[page]}" }, onEmpty = close)
                         }
                     }
                     if (!video) export.status?.let { status ->
@@ -369,8 +372,9 @@ internal fun MessageImagePager(images: List<String>, initialIndex: Int, onPage: 
  */
 @Composable
 private fun ZoomImage(source: String, index: Int, count: Int, zoom: ViewerZoomState, loader: MessageImageLoader,
-    show: ViewerShow, preview: ImageBitmap?, onEmpty: () -> Unit) {
-    val load by imageLoad(source, 2048, loader)
+    show: ViewerShow, preview: ImageBitmap?, cacheKey: String?, onEmpty: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val load by imageLoad(source, 2048, loader, cacheKey, attempt)
     val bitmap = (load as? ImageLoad.Ready)?.bitmap ?: preview
     val density = LocalDensity.current
     var view by remember { mutableStateOf(IntSize.Zero) }
@@ -449,7 +453,18 @@ private fun ZoomImage(source: String, index: Int, count: Int, zoom: ViewerZoomSt
                 shape = FlightCrop((flight?.insetX ?: 0f) * (1 - progress), (flight?.insetY ?: 0f) * (1 - progress), corner / (scale * level))
                 clip = true
             }, contentScale = ContentScale.FillBounds)
-        } else ViewerNote {
+        }
+        if (load == ImageLoad.Unavailable && cacheKey != null) {
+            // A preview can still be visible after the original fails to download.
+            Box(Modifier.align(if (bitmap == null) Alignment.Center else Alignment.BottomCenter).padding(12.dp)) {
+                ViewerNote {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(stringResource(R.string.chat_image_unavailable), Modifier.weight(1f, fill = false))
+                        NuphosActionButton(onClick = { attempt++ }) { Text(stringResource(R.string.chat_retry)) }
+                    }
+                }
+            }
+        } else if (bitmap == null || fitted == null) ViewerNote {
             Text(stringResource(if (load == ImageLoad.Unavailable) R.string.chat_image_unavailable else R.string.chat_image_loading),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }

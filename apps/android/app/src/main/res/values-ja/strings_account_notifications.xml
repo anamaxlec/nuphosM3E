@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">オフライン</string>
     <string name="account_notifications">通知</string>
     <string name="computer_notifications_load_failed">コンピュータを読み込めませんでした。</string>
+    <string name="account_local_push_title">バックグラウンド通知（Firebase 不要）</string>
+    <string name="account_local_push_help">Firebase を使わずに、Bot の返信、承認待ちの項目、タスクの更新をバックグラウンドで確認します。</string>
+    <string name="local_push_status_channel">バックグラウンド通知サービス</string>
+    <string name="local_push_status_title">Nuphos の通知が有効です</string>
+    <string name="local_push_status_body">新しい返信と承認リクエストを確認しています。</string>
+    <string name="local_push_decision_body">入力が必要です</string>
+    <string name="local_push_task_updated_body">タスクが更新されました</string>
 </resources>

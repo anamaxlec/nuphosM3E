@@ -1,5 +1,11 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosIconButtonDefaults
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosScaffold
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
@@ -33,7 +39,6 @@ import ai.nuphos.android.ui.theme.NuphosMotion
 import ai.nuphos.android.ui.theme.chevronSpec
 import ai.nuphos.android.ui.theme.foldSize
 import androidx.compose.foundation.border
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.composed
 import androidx.compose.runtime.produceState
@@ -79,17 +84,15 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import ai.nuphos.android.ui.components.NuphosFadeEdge
 import ai.nuphos.android.ui.components.nuphosBackdropEdgeFade
 import ai.nuphos.android.ui.components.nuphosBackdropSource
@@ -131,6 +134,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
@@ -278,11 +285,17 @@ fun ConversationScreen(
     val rows = ChatRow.rows(session, ai.nuphos.android.ui.agent.rememberComputerPresence(auth.token, session.teamId, session.runtimeId))
     val openLink = rememberLinkHandler(nav)
 
+    var triggersAnchor by remember { mutableStateOf(Rect.Zero) }
+    var summaryAnchor by remember { mutableStateOf(Rect.Zero) }
     var showTriggers by remember(sessionId) { mutableStateOf(false) }
     // A Trigger's Edit starts a message to the agent; the composer below picks it up.
     var triggerEditDraft by remember(sessionId) { mutableStateOf<String?>(null) }
     if (showTriggers && auth.token != null) {
-        ConversationTriggersSheet(auth.token!!, session.teamId, sessionId, onEdit = { triggerEditDraft = it }) { showTriggers = false }
+        ConversationTriggersSheet(
+            auth.token!!, session.teamId, sessionId,
+            onEdit = { triggerEditDraft = it },
+            anchorBoundsInScreen = triggersAnchor,
+        ) { showTriggers = false }
     }
     var showSummary by remember(session, selectedTeamId) { mutableStateOf(false) }
     val summaryToken = auth.token
@@ -292,6 +305,8 @@ fun ConversationScreen(
         TaskSummarySheet(
             session = session,
             token = summaryToken,
+            anchorBoundsInScreen = summaryAnchor,
+            anchorSourceIcon = { tint -> Icon(painterResource(R.drawable.ic_task_summary), null, tint = tint) },
             children = store.conversations.filter {
                 it.parentSessionId == sessionId && (it.teamId == null || it.teamId == session.teamId)
             }.sortedByDescending { it.lastActiveAt },
@@ -330,34 +345,53 @@ fun ConversationScreen(
                     // iOS shows the summary only once the Task has loaded.
                     if (summaryAllowed && session.loaded) {
                         ai.nuphos.android.ui.components.NuphosHeaderButton(R.drawable.ic_task_summary, onClick = { showSummary = true },
-                            contentDescription = stringResource(R.string.chat_summary_open))
+                            contentDescription = stringResource(R.string.chat_summary_open),
+                            modifier = Modifier.onGloballyPositioned { summaryAnchor = Rect(it.positionOnScreen(), it.size.toSize()) },
+                        )
                     }
                     ConversationMenu(session, store, onBack, onOpenDesktop = { desktop = true }, onOpenConversation = rememberLinkHandler(nav),
                         onOpenConnectors = { nav.navigate("dock-connectors") { launchSingleTop = true } }, onChooseRuntime = { showAgent = true })
                 },
             ) {
-                // iOS `titleBar`: the avatar and both lines are one button that opens the Task's Triggers.
+                // Pure M3E tonal title pill (shared fill, subtle lift, borderless), unified with Home and Channel top bars.
                 val showTriggersLabel = stringResource(R.string.chat_show_task_triggers)
-                Row(Modifier.clickable(enabled = !session.isNew, onClickLabel = showTriggersLabel) { showTriggers = true }
-                    .testTag("conversation-trigger-entry"),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ai.nuphos.android.ui.components.AgentAvatar(session.sessionId, session.agentRuntime, 24.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(session.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = ai.nuphos.android.ui.theme.IosText.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface)
-                        val label = session.runtimeDeviceLabel
-                        val subtitle = TextStyle(fontSize = 11.sp, lineHeight = 13.sp)
-                        if (session.loaded || label != null) {
-                            val detail = ai.nuphos.android.model.RuntimeIdentity.detail(session.agentRuntime, label)
-                            val runtimeLabel = stringResource(R.string.chat_runtime_description, detail)
-                            // The avatar carries the runtime mark, so the line under the title is text only, as on iOS.
-                            Text(detail, style = subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.semantics { contentDescription = runtimeLabel })
-                        } else {
-                            // Hold the bar's height while the Task loads, so the title does not jump.
-                            Text(" ", style = subtitle, modifier = Modifier.clearAndSetSemantics { })
+                Surface(
+                    onClick = { showTriggers = true },
+                    enabled = !session.isNew,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = NuphosIconButtonDefaults.containerColor(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .semantics { contentDescription = showTriggersLabel }
+                        .onGloballyPositioned { triggersAnchor = Rect(it.positionOnScreen(), it.size.toSize()) }
+                        .testTag("conversation-trigger-entry"),
+                ) {
+                    Row(
+                        Modifier.padding(start = 8.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ai.nuphos.android.ui.components.AgentAvatar(session.sessionId, session.agentRuntime, 26.dp)
+                        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(session.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                style = ai.nuphos.android.ui.theme.IosText.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface)
+                            val label = session.runtimeDeviceLabel
+                            val subtitle = TextStyle(fontSize = 11.sp, lineHeight = 13.sp)
+                            if (session.loaded || label != null) {
+                                val detail = ai.nuphos.android.model.RuntimeIdentity.detail(session.agentRuntime, label)
+                                val runtimeLabel = stringResource(R.string.chat_runtime_description, detail)
+                                // The avatar carries the runtime mark, so the line under the title is text only, as on iOS.
+                                Text(detail, style = subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { contentDescription = runtimeLabel })
+                            } else {
+                                // Hold the bar's height while the Task loads, so the title does not jump.
+                                Text(" ", style = subtitle, modifier = Modifier.clearAndSetSemantics { })
+                            }
                         }
                     }
                 }
@@ -381,13 +415,18 @@ fun ConversationScreen(
                 Box(Modifier.fillMaxSize().nuphosBackdropSource(backdrop)) { when {
                     // iOS `ProgressView().tint(Theme.muted)` (ConversationView.swift:155).
                     !session.loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.testTag("task-loading"), color = LocalMuted.current)
+                        M3eLoadingIndicator(Modifier.testTag("task-loading"), color = LocalMuted.current)
                     }
                     // iOS `ContentUnavailableView("Couldn't load this task")` (ConversationView.swift:158), with no retry of its own.
                     session.loadError != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ChatLoadFailed(stringResource(R.string.chat_load_failed_title), session.loadError.orEmpty())
                     }
-                    else -> CompositionLocalProvider(LocalVisualizePrompt provides { triggerEditDraft = it }) { key(session) {
+                    else -> {
+                        val expansionState = remember(session) { TranscriptExpansionState() }
+                        CompositionLocalProvider(
+                            LocalVisualizePrompt provides { triggerEditDraft = it },
+                            LocalTranscriptExpansionState provides expansionState,
+                        ) { key(session) {
                         TranscriptList(
                             rows = rows,
                             latestRequest = session.scrollToLatestRevision,
@@ -407,7 +446,8 @@ fun ConversationScreen(
                                 },
                             )
                         }
-                    } }
+                        } }
+                    }
                 } }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     // The card floats over the transcript, which fades out into the canvas above it, as iOS's bottom
@@ -425,11 +465,11 @@ fun ConversationScreen(
                     Column(Modifier.fillMaxWidth().background(chatCanvas)) {
                         if (session.runtimeRecoveryRequired) {
                             Text(stringResource(R.string.chat_delivery_check_needed), modifier = Modifier.padding(horizontal = 16.dp))
-                            TextButton(enabled = session.loaded && !session.readOnly, onClick = session::recoverRuntime) { Text(stringResource(R.string.chat_check_delivery)) }
+                            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, enabled = session.loaded && !session.readOnly, onClick = session::recoverRuntime) { Text(stringResource(R.string.chat_check_delivery)) }
                         }
                         if (session.steeringRetryRequired) {
                             Text(stringResource(R.string.chat_steering_rejected), modifier = Modifier.padding(horizontal = 16.dp))
-                            TextButton(enabled = session.loaded && !session.readOnly, onClick = session::retryQueued) { Text(stringResource(R.string.chat_retry_steering)) }
+                            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, enabled = session.loaded && !session.readOnly, onClick = session::retryQueued) { Text(stringResource(R.string.chat_retry_steering)) }
                         }
                         session.uploadDraft?.let { draft ->
                             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -438,9 +478,9 @@ fun ConversationScreen(
                                 session.uploadProgress?.let { progress -> Text(uploadProgressText(progress)) }
                                 session.uploadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 Row {
-                                    if (session.uploadBusy) TextButton(onClick = session::cancelUpload) { Text(stringResource(R.string.chat_upload_cancel)) }
-                                    else TextButton(enabled = session.canSubmit, onClick = session::retryUpload) { Text(stringResource(R.string.chat_upload_retry)) }
-                                    TextButton(onClick = session::discardUpload) { Text(stringResource(R.string.chat_upload_remove)) }
+                                    if (session.uploadBusy) NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = session::cancelUpload) { Text(stringResource(R.string.chat_upload_cancel)) }
+                                    else NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, enabled = session.canSubmit, onClick = session::retryUpload) { Text(stringResource(R.string.chat_upload_retry)) }
+                                    NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = session::discardUpload) { Text(stringResource(R.string.chat_upload_remove)) }
                                 }
                             }
                         }
@@ -480,12 +520,11 @@ fun ConversationScreen(
                             onManage = { showAgent = false; showRuntimeManagement = true })
                     }
                     if (showRuntimeManagement && draftAuth.token != null && draftAuth.aiAllowed && store.selectedTeam?.id == session.teamId) {
-                        ModalBottomSheet(onDismissRequest = { showRuntimeManagement = false; showAgent = true },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                            containerColor = MaterialTheme.colorScheme.background) {
+                        NuphosFloatingSheet(onDismissRequest = { showRuntimeManagement = false; showAgent = true },
+                            containerColor = MaterialTheme.colorScheme.background, heightFraction = 0.94f) { dismiss ->
                             Column(Modifier.fillMaxWidth().fillMaxHeight()) {
                                 ai.nuphos.android.ui.agent.RuntimePickerHeader(title = stringResource(R.string.chat_computers_and_runtimes),
-                                    onClose = { showRuntimeManagement = false; showAgent = true })
+                                    onClose = dismiss)
                                 HorizontalDivider()
                                 ai.nuphos.android.ui.agent.RuntimesPage()
                             }
@@ -694,7 +733,7 @@ private fun ChatRowView(
                 ai.nuphos.android.model.TransferUpload(row.group.groupId, row.group.files.map { it.fileName }),
                 { session.transferGroup(row.group.groupId) }, allowed(), allowed, compact = true)
         }
-        is ChatRow.Reasoning -> ReasoningTile(row.part)
+        is ChatRow.Reasoning -> ReasoningTile(row.id, row.part)
         is ChatRow.Tool -> {
             val reference = ai.nuphos.android.model.ThreadReference.from(row.part)
             val card = remember(row.part) { ai.nuphos.android.model.ToolCard.from(row.part) }
@@ -734,10 +773,34 @@ private fun ChatRowView(
                 selectedTeamId = LocalAgentStore.current.selectedTeam?.id,
             ),
         )
-        is ChatRow.Activity -> Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!row.text.isNullOrEmpty()) ActivityText(row.text, row.live, style = IosText.footnote,
-                color = if (row.live) MaterialTheme.colorScheme.secondary else LocalMuted.current)
-            else if (row.live) LoadingIndicator(Modifier.size(20.dp))
+        is ChatRow.Activity -> if (row.live) {
+            Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LoadingIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    if (!row.text.isNullOrEmpty()) {
+                        ActivityText(
+                            row.text,
+                            live = true,
+                            style = IosText.footnote,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else if (!row.text.isNullOrEmpty()) {
+            ActivityText(row.text, live = false, style = IosText.footnote, color = LocalMuted.current)
         }
         is ChatRow.Hint -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(row.text, color = if (row.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall)
@@ -754,19 +817,26 @@ private fun ChatRowView(
             val retry = session.failedTurn(viewer)?.takeIf { it.rowId == row.id && valid() }
             var copied by remember(row.id, report) { mutableStateOf(false) }
             if (retry != null || report != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (retry != null) OutlinedButton(onClick = { if (valid()) session.retryFailedTurn(auth.user?.id) },
-                    modifier = Modifier.testTag("failed-turn-retry:${row.id}")) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                if (retry != null) NuphosActionButton(
+                    onClick = { if (valid()) session.retryFailedTurn(auth.user?.id) },
+                    modifier = Modifier.testTag("failed-turn-retry:${row.id}"),
+                ) {
                     Icon(androidx.compose.ui.res.painterResource(R.drawable.failed_turn_retry), null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.failed_turn_retry))
                 }
-                if (report != null) OutlinedButton(onClick = copy@{
-                    if (!valid()) return@copy
-                    val current = ChatRow.failureReport(row.id, session.messages) ?: return@copy
-                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText(row.text, current))
-                    copied = true
-                }, modifier = Modifier.testTag("failed-turn-copy:${row.id}")) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                if (report != null) NuphosActionButton(
+                    onClick = copy@{
+                        if (!valid()) return@copy
+                        val current = ChatRow.failureReport(row.id, session.messages) ?: return@copy
+                        (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText(row.text, current))
+                        copied = true
+                    },
+                    modifier = Modifier.testTag("failed-turn-copy:${row.id}"),
+                ) {
                     Icon(androidx.compose.ui.res.painterResource(if (copied) R.drawable.failed_turn_check else R.drawable.failed_turn_copy), null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(if (copied) R.string.failed_turn_copied else R.string.failed_turn_copy))
@@ -866,7 +936,11 @@ private fun MessageActions(
         }
         .testTag("message-actions:$messageId")) {
         content(selecting)
-        NuphosMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        NuphosMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            config = ai.nuphos.android.ui.components.NuphosMenuDefaults.MessageLongPress,
+        ) {
             if (canReact) NuphosMenuItem(text = add,
                 leadingIcon = { Icon(Icons.Outlined.AddReaction, null, tint = it) },
                 onClick = { menu = false; picking = true }, modifier = Modifier.testTag("message-add-reaction"))
@@ -899,8 +973,9 @@ internal fun FailedSubmission(row: ChatRow.Failed, canRetry: Boolean, onRetry: (
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.failed_message_not_sent), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
-            if (canRetry) OutlinedButton(onClick = onRetry, modifier = Modifier.testTag("failed-submission-retry")) { Text(stringResource(R.string.failed_turn_retry)) }
-            TextButton(onClick = onEdit, modifier = Modifier.testTag("failed-submission-edit")) { Text(stringResource(R.string.failed_message_edit)) }
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            if (canRetry) NuphosActionButton(onClick = onRetry, modifier = Modifier.testTag("failed-submission-retry")) { Text(stringResource(R.string.failed_turn_retry)) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onEdit, modifier = Modifier.testTag("failed-submission-edit")) { Text(stringResource(R.string.failed_message_edit)) }
         }
         row.reason?.let { Text(it, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End) }
     }
@@ -924,7 +999,7 @@ private fun SignInAskButton(session: ChatSession, row: ChatRow, trailing: (@Comp
     if (asking != null || trailing != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (asking != null && askLabel != null) {
             val scope = rememberCoroutineScope()
-            Button(onClick = { scope.launch { session.askSignIn(asking) } },
+            NuphosActionButton(tone = ActionTone.Primary, onClick = { scope.launch { session.askSignIn(asking) } },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 Text(askLabel, style = MaterialTheme.typography.labelMedium)
             }
@@ -1001,12 +1076,29 @@ private fun UserAttachments(row: ChatRow.User, session: ChatSession) {
 }
 
 /**
+ * Session-scoped expansion state for foldable transcript rows ([WorkGroup], [ReasoningTile],
+ * [ToolRunGroup]) so scrolling off-screen in `LazyColumn` or refreshing never resets or reloads them.
+ */
+@androidx.compose.runtime.Stable
+internal class TranscriptExpansionState {
+    private val expanded = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun isExpanded(id: String, default: Boolean = false): Boolean = expanded[id] ?: default
+    fun getOrNull(id: String): Boolean? = expanded[id]
+    fun set(id: String, value: Boolean) { expanded[id] = value }
+    fun toggle(id: String, default: Boolean = false) { expanded[id] = !(expanded[id] ?: default) }
+}
+
+private val LocalTranscriptExpansionState =
+    androidx.compose.runtime.compositionLocalOf { TranscriptExpansionState() }
+
+/**
  * Thinking in the work trace: one muted line, "Thought for 12s" and the summary's first line, that opens to
  * the summary as written, in italics. Steps carry a kind icon and darker text, so the two read apart.
  */
 @Composable
-private fun ReasoningTile(part: ChatPart.Reasoning) {
-    var expanded by remember { mutableStateOf(false) }
+private fun ReasoningTile(rowId: String, part: ChatPart.Reasoning) {
+    val expansion = LocalTranscriptExpansionState.current
+    val expanded = expansion.isExpanded(rowId)
     val thinking = part.state == ChatPart.StreamState.Streaming
     val muted = LocalMuted.current
     val now by produceState(java.time.Instant.now(), thinking) {
@@ -1021,7 +1113,7 @@ private fun ReasoningTile(part: ChatPart.Reasoning) {
     }
     val headline = remember(part.text) { ai.nuphos.android.model.ReasoningText.headline(part.text) }
     Column(Modifier.testTag("reasoning-tile")) {
-        DisclosureLine(expanded, { expanded = !expanded }, Modifier.heightIn(min = TRACE_ROW_HEIGHT), spacing = 0.dp) {
+        DisclosureLine(expanded, { expansion.toggle(rowId) }, Modifier.heightIn(min = TRACE_ROW_HEIGHT), spacing = 0.dp) {
             Icon(painterResource(R.drawable.chat_lucide_brain), null, Modifier.size(TRACE_ICON_SIZE), tint = muted)
             Row(Modifier.weight(1f).padding(start = TRACE_ICON_GAP), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1198,40 +1290,52 @@ private suspend fun tick() = kotlinx.coroutines.withContext(kotlinx.coroutines.D
 @Composable
 private fun ApprovalActions(part: ChatPart.Tool, enabled: Boolean, session: ChatSession) {
     val reason = part.authorization?.get("reason")?.stringValue
-    val body = MaterialTheme.colorScheme.secondary
-    // The card hugs its content, as the iOS VStack does.
-    Column(Modifier.background(IosOrange.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).padding(12.dp)
-        .testTag("approval-actions:${part.toolCallId}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.chat_lucide_shield), null, Modifier.padding(top = 2.dp).size(12.dp), tint = body)
-            Text(reason?.let { stringResource(R.string.chat_authorization_required_reason, it) } ?: stringResource(R.string.chat_authorization_required),
-                style = IosText.footnote, color = body)
-        }
-        if (enabled) {
-            val canAnswer = !session.readOnly && (if (session.isNative) session.canReply else session.canSubmit)
-            val heading = MaterialTheme.colorScheme.primary
+    val body = MaterialTheme.colorScheme.onSurfaceVariant
+    // M3E Decision Card (`chat_decision`): 24dp radius, surfaceContainerLow, 0dp shadow, connected button-group.
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().testTag("approval-actions:${part.toolCallId}"),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // iOS `DesignPrimaryButtonStyle`: 48 pt tall, 16 pt sides, radius 10, callout medium in the heading fill.
-                Button(onClick = { session.decide(part.toolCallId, ChatSession.ApprovalDecision.Once) }, enabled = canAnswer,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("approve-once:${part.toolCallId}"), shape = NuphosRadius.button,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = heading, contentColor = MaterialTheme.colorScheme.surface,
-                        disabledContainerColor = MaterialTheme.colorScheme.primaryContainer, disabledContentColor = LocalMuted.current)) {
-                    Text(stringResource(R.string.approve_once), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                }
-                // iOS `.bordered` at `.controlSize(.small)`: a 28 pt capsule with 10 pt sides and a tinted fill.
-                // Material's Button holds 40 dp at least, so the capsule is drawn here.
-                androidx.compose.material3.Surface(onClick = { session.decide(part.toolCallId, ChatSession.ApprovalDecision.Deny) },
-                    enabled = canAnswer, shape = androidx.compose.foundation.shape.CircleShape,
-                    color = heading.copy(alpha = if (canAnswer) 0.12f else 0.06f),
-                    contentColor = if (canAnswer) heading else LocalMuted.current,
-                    modifier = Modifier.testTag("deny:${part.toolCallId}")) {
-                    Box(Modifier.heightIn(min = 28.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.deny), style = IosText.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+                Icon(painterResource(R.drawable.chat_lucide_shield), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.tertiary)
+                Text(reason?.let { stringResource(R.string.chat_authorization_required_reason, it) } ?: stringResource(R.string.chat_authorization_required),
+                    style = IosText.subheadline.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (enabled) {
+                val canAnswer = !session.readOnly && (if (session.isNative) session.canReply else session.canSubmit)
+                val leftShape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+                val rightShape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 14.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NuphosActionButton(
+                        tone = ActionTone.Primary,
+                        onClick = { session.decide(part.toolCallId, ChatSession.ApprovalDecision.Once) },
+                        enabled = canAnswer,
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("approve-once:${part.toolCallId}"),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                    ) {
+                        Text(stringResource(R.string.approve_once), style = IosText.subheadline.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    }
+                    Surface(
+                        onClick = { session.decide(part.toolCallId, ChatSession.ApprovalDecision.Deny) },
+                        enabled = canAnswer,
+                        shape = rightShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (canAnswer) MaterialTheme.colorScheme.onSurface else LocalMuted.current,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.weight(1f).testTag("deny:${part.toolCallId}"),
+                    ) {
+                        Box(Modifier.heightIn(min = 42.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.deny), style = IosText.subheadline.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                        }
                     }
                 }
-            }
-        } else Text(stringResource(R.string.chat_approval_waiting_newer), style = IosText.caption, color = LocalMuted.current)
+            } else Text(stringResource(R.string.chat_approval_waiting_newer), style = IosText.caption, color = body)
+        }
     }
 }
 
@@ -1297,11 +1401,12 @@ private fun ToolRunGroup(row: ChatRow.ToolRun, session: ChatSession, onOpenTool:
     val calls = row.rows.filterIsInstance<ChatRow.Tool>()
     val latest = calls.lastOrNull()?.part ?: return
     val waiting = latest.state == ChatPart.Tool.State.ApprovalRequested
-    // A new authorization request overrides whatever was folded.
-    var userOpen by remember(row.id, if (waiting) latest.toolCallId else null) { mutableStateOf<Boolean?>(null) }
-    val open = userOpen ?: waiting
+    val expansion = LocalTranscriptExpansionState.current
+    // A new authorization request gets its own key so it opens automatically even if an earlier call was folded.
+    val key = if (waiting) "${row.id}:${latest.toolCallId}" else row.id
+    val open = expansion.getOrNull(key) ?: waiting
     Column(Modifier.testTag("tool-run:${row.id}")) {
-        StepRow(toolLineLabel(latest), live = !latest.isFinished && !waiting, onClick = { userOpen = !open },
+        StepRow(toolLineLabel(latest), live = !latest.isFinished && !waiting, onClick = { expansion.set(key, !open) },
             onClickLabel = stringResource(if (open) R.string.chat_collapse else R.string.chat_expand), expanded = open,
             icon = { StepIcon(latest) },
             after = {
@@ -1317,7 +1422,7 @@ private fun ToolRunGroup(row: ChatRow.ToolRun, session: ChatSession, onOpenTool:
                     key(child.id) {
                         when (child) {
                             is ChatRow.Tool -> ToolLineRow(child.part, child.canDecide, session, onOpenTool)
-                            is ChatRow.Reasoning -> ReasoningTile(child.part)
+                            is ChatRow.Reasoning -> ReasoningTile(child.id, child.part)
                             else -> Unit
                         }
                     }
@@ -1333,10 +1438,11 @@ private fun ToolRunGroup(row: ChatRow.ToolRun, session: ChatSession, onOpenTool:
  */
 @Composable
 private fun WorkGroup(row: ChatRow.Work, content: @Composable (ChatRow) -> Unit) {
-    var expanded by remember(row.id) { mutableStateOf(false) }
+    val expansion = LocalTranscriptExpansionState.current
+    val expanded = expansion.isExpanded(row.id)
     val muted = LocalMuted.current
     Column(Modifier.testTag("work-group")) {
-        DisclosureLine(expanded, { expanded = !expanded }, Modifier.heightIn(min = 44.dp)) {
+        DisclosureLine(expanded, { expansion.toggle(row.id) }, Modifier.heightIn(min = 44.dp)) {
             Text(row.title, style = IosText.footnote, color = muted, maxLines = 1)
             DisclosureChevron(expanded)
             Box(Modifier.padding(start = 6.dp).weight(1f).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)))
@@ -1366,7 +1472,7 @@ internal fun TimestampLabel(date: java.time.Instant) {
     )
 }
 
-/** iOS `UserBubble` (ConversationView.swift:609-672): `Theme.bubble` (sunken), radius 18, 16 by 12 inside. */
+/** M3E user bubble: `20.dp` radius, `primaryContainer` fill, flat with no border or shadow. */
 @Composable
 internal fun UserMessageBubble(text: String, selectable: Boolean = true) {
     var expanded by remember(text) { mutableStateOf(false) }
@@ -1374,17 +1480,20 @@ internal fun UserMessageBubble(text: String, selectable: Boolean = true) {
     val folded = preview != null && !expanded
     Surface(
         modifier = Modifier.padding(start = 56.dp).widthIn(max = 640.dp).testTag("user-bubble"),
-        shape = RoundedCornerShape(18.dp),
-        // iOS `Theme.sunken`.
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        border = null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         // Only a long message changes size, when "Show more" opens or closes it.
         Column(Modifier.foldSize(preview != null, NuphosMotion.BUBBLE_SETTLE).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Selection must never copy an abbreviated preview as the full message.
-            if (folded) Text(preview.orEmpty(), color = MaterialTheme.colorScheme.onSurface)
-            else if (selectable) SelectionContainer(Modifier.testTag("user-selectable")) { Text(text, color = MaterialTheme.colorScheme.onSurface) }
-            else Text(text, color = MaterialTheme.colorScheme.onSurface)
+            if (folded) Text(preview.orEmpty(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+            else if (selectable) SelectionContainer(Modifier.testTag("user-selectable")) { Text(text, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+            else Text(text, color = MaterialTheme.colorScheme.onPrimaryContainer)
             // iOS: a plain button, footnote (13) medium in the muted colour, no larger than its words.
             if (preview != null) Text(
                 if (expanded) stringResource(R.string.chat_show_less) else stringResource(R.string.chat_show_more),
@@ -1400,8 +1509,8 @@ internal fun UserMessageBubble(text: String, selectable: Boolean = true) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ToolDetailDialog(part: ChatPart.Tool, onDismiss: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss) { dismiss ->
+        val onDismiss = dismiss
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             NuphosSheetHeader(part.displayLabel, actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) })
@@ -1427,9 +1536,10 @@ private fun ToolDetailDialog(part: ChatPart.Tool, onDismiss: () -> Unit) {
 }
 
 /** Opens the runtime sheet, which moves this conversation to the runtime chosen. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SwitchRuntimeButton(onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+    NuphosActionButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
         Text(stringResource(R.string.chat_switch_runtime), style = MaterialTheme.typography.labelMedium)
     }
 }

@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">離線</string>
     <string name="account_notifications">通知</string>
     <string name="computer_notifications_load_failed">無法載入電腦。</string>
+    <string name="account_local_push_title">背景即時通知（免 Firebase）</string>
+    <string name="account_local_push_help">不依賴 Google Firebase，在背景輕量監聽 Bot 回覆、待審批決策與任務更新並發送原生通知。</string>
+    <string name="local_push_status_channel">背景通知服務狀態</string>
+    <string name="local_push_status_title">Nuphos 即時通知運行中</string>
+    <string name="local_push_status_body">正在靜默監聽新訊息與待處理決策</string>
+    <string name="local_push_decision_body">有新的待處理決策</string>
+    <string name="local_push_task_updated_body">任務有新進展</string>
 </resources>

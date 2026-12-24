@@ -2,7 +2,6 @@ package ai.nuphos.android.ui.chats
 
 import ai.nuphos.android.ui.theme.LocalMuted
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -56,6 +55,7 @@ internal fun swipePull(dx: Float, pull: Float): Float {
  * the pull, a light tick at 60dp, and letting go past 60 replies. The row springs back either way.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val pullPx = with(density) { SWIPE_PULL.toPx() }
@@ -67,8 +67,9 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Compo
     val window = LocalWindowInfo.current
     val reply by rememberUpdatedState(onReply)
     var start by remember { mutableFloatStateOf(0f) }
+    val returnSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     // Turned off mid-drag (the post starts sending): the gesture goes with it, so the row springs back here.
-    LaunchedEffect(enabled) { if (!enabled && pull.value != 0f) pull.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 440f)) }
+    LaunchedEffect(enabled) { if (!enabled && pull.value != 0f) pull.animateTo(0f, returnSpec) }
     Box(Modifier.fillMaxWidth()
         .onGloballyPositioned { start = it.positionInWindow().x }
         .then(if (!enabled) Modifier else Modifier.pointerInput(rtl, pullPx, edgePx) {
@@ -103,8 +104,7 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Compo
                     scope.launch { pull.snapTo(next) }
                 }
                 if (released && swipePull(dx, pullPx) >= pullPx) reply()
-                // iOS springs back over 0.3s with a 0.2 bounce.
-                scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 440f)) }
+                scope.launch { pull.animateTo(0f, returnSpec) }
             }
         })
         .testTag("channel-swipe")) {

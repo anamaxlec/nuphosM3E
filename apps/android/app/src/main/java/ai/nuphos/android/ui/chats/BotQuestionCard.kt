@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.ui.chat.AskedSecretCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,8 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -93,7 +93,7 @@ import androidx.compose.ui.res.stringResource
  * unanswered, in the Inbox with a reason for the agent ([asksReason]); Snooze, only in the Inbox, sets it
  * aside until one of [snoozeTimes]. Outside the Inbox, [ChatQuestionHead] leads the card instead (#2879).
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BotQuestionCard(
     question: BotQuestion,
@@ -121,10 +121,15 @@ internal fun BotQuestionCard(
     val chat = !answersInPlace && onSnooze == null
     val replies = cardReplies(question)
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("bot-question"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // iOS `raisedCard`: the raised surface, a hairline ring and a soft shadow, radius 14 (BotQuestionCard.swift:95-97).
-        val shape = NuphosRadius.card
-        Surface(shape = shape, color = questionCardColor(), border = BorderStroke(1.dp, questionHairline()),
-            modifier = Modifier.fillMaxWidth().shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))) {
+        // M3E Decision Card (`chat_decision`): 24dp radius, surfaceContainerLow, borderless, 0dp shadow.
+        val shape = RoundedCornerShape(24.dp)
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 10.dp)) {
                 if (chat) ChatQuestionHead(question, showsFrom, onOpen, onLink)
                 else {
@@ -169,7 +174,10 @@ internal fun BotQuestionCard(
                         else {
                             val own = question.personalCredentials?.map(::ownCredentialName)
                                 ?.foldIndexed("") { index, all, name -> if (index == 0) name else stringResource(R.string.chats_question_credentials_and, all, name) }
-                            OutlinedButton(onClick = onConnect, modifier = Modifier.testTag("bot-question-connect")) {
+                            NuphosActionButton(
+                                onClick = onConnect,
+                                modifier = Modifier.testTag("bot-question-connect"),
+                            ) {
                                 Text(own?.let { stringResource(R.string.chats_question_use_own, it) } ?: stringResource(R.string.chats_question_choose_credentials))
                             }
                         }
@@ -240,14 +248,47 @@ internal fun QuestionOptions(
     val send = { if (answer.isNotEmpty()) onAnswer(answer) }
     val aboveKeyboard = rememberAboveKeyboard()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val opts = question.options.orEmpty()
         if (lettered) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            question.options.orEmpty().forEachIndexed { index, option -> LetteredOption(index, option) { onAnswer(option) } }
+            opts.forEachIndexed { index, option -> LetteredOption(index, option) { onAnswer(option) } }
+        } else if (opts.size == 2) {
+            // M3E connected button-group (`actionLayout: "button-group"`): primary left + tonal right, 0dp shadow.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val leftShape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+                val rightShape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 14.dp)
+                Surface(
+                    onClick = { onAnswer(opts[0]) },
+                    shape = leftShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.weight(1f).testTag("bot-question-option"),
+                ) {
+                    Box(Modifier.heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(opts[0], style = IosText.subheadline.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    }
+                }
+                Surface(
+                    onClick = { onAnswer(opts[1]) },
+                    shape = rightShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.weight(1f).testTag("bot-question-option"),
+                ) {
+                    Box(Modifier.heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(opts[1], style = IosText.subheadline.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                    }
+                }
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!lettered) question.options.orEmpty().forEach { option ->
+            if (!lettered && opts.size != 2) opts.forEach { option ->
                 QuestionPill(option, checked = null, Modifier.testTag("bot-question-option")) { onAnswer(option) }
             }
-            if (typed && !question.options.isNullOrEmpty() && (answersInPlace || !open)) QuestionPill(
+            if (typed && opts.isNotEmpty() && (answersInPlace || !open)) QuestionPill(
                 stringResource(R.string.chats_question_other),
                 checked = null, Modifier.testTag("bot-question-other"), on = open,
             ) { open = !open }
@@ -329,6 +370,7 @@ internal fun QuestionFormBody(questions: List<DecisionQuestion>, entries: Snapsh
 }
 
 /** A form's footer: Snooze and Dismiss, then "Answer N more" until every question is answered, and Send. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun QuestionFormFooter(entries: SnapshotStateList<FormEntry>, onForm: (JsonValue) -> Unit, asides: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val left = BotQuestion.unanswered(entries)
@@ -338,16 +380,13 @@ internal fun QuestionFormFooter(entries: SnapshotStateList<FormEntry>, onForm: (
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         asides()
         Spacer(Modifier.weight(1f))
-        // Disabled, it counts what is left on the sunken fill; a tap on it does nothing.
         Button(
             onClick = send,
             enabled = left == 0,
-            modifier = Modifier.heightIn(min = 44.dp).testTag("bot-question-send"),
-            shape = RoundedCornerShape(9.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("bot-question-send"),
+            shapes = ButtonDefaults.shapes(shape = CircleShape),
             colors = formSendColors(),
-            border = if (left == 0) null else BorderStroke(1.dp, questionHairline()),
-            // iOS QuestionFooter (:226-234): 15 semibold, 18 at the sides once it sends, 16 while it counts.
-            contentPadding = PaddingValues(horizontal = if (left == 0) 18.dp else 16.dp),
+            contentPadding = PaddingValues(horizontal = if (left == 0) 20.dp else 18.dp),
         ) {
             Text(if (left == 0) stringResource(R.string.send)
                 else pluralStringResource(R.plurals.chats_question_answer_more, left, left), style = sendStyle, maxLines = 1)
@@ -452,8 +491,7 @@ internal fun AnswerField(
     val canvas = ai.nuphos.android.ui.theme.LocalChatCanvas.current
     val ready = optional || words.isNotBlank()
     val submit = { if (onSend != null && ready) onSend() else onKey?.invoke() }
-    Row(modifier.fillMaxWidth().heightIn(min = 44.dp).background(canvas, RoundedCornerShape(22.dp))
-        .border(1.dp, ai.nuphos.android.ui.theme.LocalMuted.current.copy(alpha = 0.3f), RoundedCornerShape(22.dp)),
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(start = 16.dp, end = if (onSend == null) 16.dp else 8.dp, top = 11.dp, bottom = 11.dp)) {
             if (words.isEmpty()) Text(prompt, fontSize = 16.sp, color = ai.nuphos.android.ui.theme.LocalMuted.current, maxLines = 1)
@@ -488,24 +526,26 @@ internal fun rememberAboveKeyboard(): AboveKeyboard {
 }
 
 /**
- * An option, the same pill for every one as Paper draws it: the raised surface with a hairline ring
- * and a soft shadow, radius 9, hugging its words. [checked], it is picked rather than sent: a check
- * once picked.
+ * An M3E tonal option pill (0dp shadow, borderless, 14dp corners).
  */
 @Composable
 internal fun QuestionPill(title: String, checked: Boolean?, modifier: Modifier, on: Boolean = false, onClick: () -> Unit) {
-    // iOS QuestionPillLabel (:313-327): 15, 14/9 padding, 44 high, a 14 check, a hairline ring and a soft shadow.
-    val shape = RoundedCornerShape(9.dp)
-    // Its box is open (Other… while typing, Dismiss while asking for the reason): the sunken fill, as iOS `on`.
-    Surface(onClick = onClick, shape = shape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, questionHairline()),
-        modifier = modifier.shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = 0.04f), spotColor = Color.Black.copy(alpha = 0.06f))
-            .semantics { if (checked != null) selected = checked else if (on) selected = true }) {
+    val shape = RoundedCornerShape(14.dp)
+    val selectedFill = checked == true || on
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = if (selectedFill) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (selectedFill) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = modifier.semantics { if (checked != null) selected = checked else if (on) selected = true },
+    ) {
         val dense = LocalDenseQuestions.current
         Row(Modifier.heightIn(min = if (dense) 36.dp else 44.dp).padding(horizontal = if (dense) 12.dp else 14.dp, vertical = if (dense) 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (checked == true) Icon(Icons.Filled.Check, null, Modifier.size(14.dp))
-            Text(title, style = if (dense) IosText.footnote else IosText.subheadline)
+            Text(title, style = if (dense) IosText.footnote else IosText.subheadline, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -513,15 +553,20 @@ internal fun QuestionPill(title: String, checked: Boolean?, modifier: Modifier, 
 /** The letter that leads an option's row: A to Z, then the row's number. */
 internal fun optionLetter(index: Int): String = if (index < 26) ('A' + index).toString() else (index + 1).toString()
 
-/** An option as a full-width row led by its letter; a tap answers, as a pill does. */
+/** An option as a full-width M3E tonal row led by its letter; a tap answers, as a pill does. */
 @Composable
 private fun LetteredOption(index: Int, title: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, questionHairline()),
-        modifier = Modifier.fillMaxWidth().testTag("bot-question-option")) {
-        Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().testTag("bot-question-option"),
+    ) {
+        Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // At least 20 square: the letter's own line is 13sp, so a large font grows the badge and never cuts the letter.
-            Box(Modifier.defaultMinSize(20.dp, 20.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.defaultMinSize(22.dp, 22.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                 Text(optionLetter(index), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
             }
             Text(title, style = IosText.subheadline)

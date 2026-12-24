@@ -1,5 +1,6 @@
 package ai.nuphos.android
 
+import ai.nuphos.android.ui.components.recordTapAnchor
 import android.content.Intent
 import android.os.Bundle
 import kotlinx.coroutines.launch
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import ai.nuphos.android.session.AuthSession
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.edit
 import ai.nuphos.android.ui.NuphosRoot
@@ -19,6 +21,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
 
 class MainActivity : ComponentActivity() {
     private var handledConversationUrl: String? = null
@@ -63,14 +66,29 @@ class MainActivity : ComponentActivity() {
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components { add(OkHttpNetworkFetcherFactory(OkHttpClient())) }
-                .crossfade(true)
+                .memoryCache {
+                    coil3.memory.MemoryCache.Builder()
+                        .maxSizePercent(context, 0.25)
+                        .build()
+                }
+                .diskCache {
+                    coil3.disk.DiskCache.Builder()
+                        .directory(java.io.File(context.cacheDir, "coil-image-cache").toOkioPath())
+                        .maxSizeBytes(128L * 1024L * 1024L)
+                        .build()
+                }
+                .crossfade(false)
                 .build()
         }
         captureOnboardingSwitch(intent, fresh = savedInstanceState == null)
         if (!handleShareIntent(intent)) handleAuthIntent(intent)
         setContent {
             NuphosTheme {
-                NuphosRoot(auth)
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.fillMaxSize().recordTapAnchor(),
+                ) {
+                    NuphosRoot(auth)
+                }
                 // Time to full display for startup measurement: the first real screen is up once the session has been restored.
                 ReportDrawnWhen { auth.state !is AuthSession.State.Restoring }
             }

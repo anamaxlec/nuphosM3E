@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import androidx.compose.ui.graphics.ColorFilter
@@ -133,8 +134,9 @@ internal fun ChannelMembersSheet(members: ChannelMembers, title: String, agents:
         action()
         if (members.failure == null && members.sharing.needsComputer == null) page = MembersPage.Members
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = sheetColor()) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss,
+        containerColor = sheetColor()) { dismiss ->
+        val onDismiss = dismiss
         Box(Modifier.fillMaxWidth().heightIn(min = 640.dp)) {
             Column(Modifier.fillMaxWidth()) {
                 val membersTitle = stringResource(R.string.chats_members)
@@ -319,27 +321,21 @@ internal fun SheetBar(title: String, back: String? = null, onDone: (() -> Unit)?
     )
 }
 
-/** iOS 26's glass toolbar button, as a raised capsule. */
+/** Borderless M3E tonal capsule button in the shared top-bar chrome fill (0dp border, 0dp shadow). */
 @Composable
 internal fun GlassButton(modifier: Modifier, shape: Shape, onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
-    Box(modifier.shadow(2.dp, shape).clip(shape).background(sheetColor())
-        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+    Box(modifier.clip(shape).background(ai.nuphos.android.ui.components.NuphosChromeDefaults.containerColor(), shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).alpha(if (enabled) 1f else 0.4f),
         contentAlignment = Alignment.Center) { content() }
 }
 
-/**
- * `.searchable` in the navigation bar's drawer, always shown: a capsule field with a magnifier. [filled] draws it as
- * the grey fill iOS gives it over a grouped List, instead of the raised glass over a sheet.
- */
+/** Borderless M3E tonal search capsule (`CircleShape`, `surfaceContainerHigh`, 0dp border). */
 @Composable
 internal fun SearchField(value: String, placeholder: String = stringResource(R.string.chat_share_search_teammates), tag: String = "members-search",
     filled: Boolean = false, enabled: Boolean = true, onChange: (String) -> Unit) {
     val shape = CircleShape
     Row(Modifier.padding(horizontal = Grouped.margin, vertical = 8.dp).fillMaxWidth().height(Grouped.search)
-        .then(if (filled) Modifier.clip(shape).background(LocalMuted.current.copy(alpha = 0.12f))
-            else Modifier.shadow(1.dp, shape).clip(shape).background(sheetColor())
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape))
+        .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
         .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(painterResource(R.drawable.members_search), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -414,7 +410,7 @@ internal fun ActionLine(icon: Int, text: String, tag: String, color: Color = Ios
 
 /** A row's spinner, as iOS's ProgressView. */
 @Composable
-internal fun Spinner() = CircularProgressIndicator(Modifier.size(18.dp).testTag("grouped-pending"), strokeWidth = 2.dp, color = LocalMuted.current)
+internal fun Spinner() = ai.nuphos.android.ui.components.M3eLoadingIndicator(Modifier.testTag("grouped-pending"), size = 22.dp, color = LocalMuted.current)
 
 /** The add page's `circle-plus` in brand text. */
 @Composable

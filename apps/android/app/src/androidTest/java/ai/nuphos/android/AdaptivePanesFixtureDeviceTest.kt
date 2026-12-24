@@ -21,6 +21,27 @@ import org.junit.runner.RunWith
 class AdaptivePanesFixtureDeviceTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun returningHomeKeepsTheOutgoingPaneUntilNavigationFinishes() {
+        val inChat = mutableStateOf(true)
+        val chatVisible = mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                AdaptiveHomePanes(wide = false, showingDetail = inChat.value, detailVisible = chatVisible.value,
+                    listPane = { Text("History") }, detailPane = { Text("Chat") })
+            }
+        }
+        compose.onNodeWithText("History").assertIsNotDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { inChat.value = false }
+        compose.mainClock.advanceTimeBy(64)
+        compose.onNodeWithText("History").assertIsDisplayed()
+        compose.onNodeWithText("Chat").assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { chatVisible.value = false }
+        compose.onNodeWithText("History").assertIsDisplayed()
+        compose.onNodeWithText("Chat").assertIsNotDisplayed()
+    }
+
     @Test fun collapsingWhileLoadingKeepsSelectionDraftAndLoadJob() {
         val wide = mutableStateOf(true)
         val showDetail = mutableStateOf(true)

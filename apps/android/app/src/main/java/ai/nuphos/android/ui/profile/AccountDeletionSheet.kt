@@ -1,8 +1,12 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.NuphosTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,7 +21,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import ai.nuphos.android.R
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AccountDeletionSheet(onDismiss: () -> Unit) {
     val auth = LocalAuthSession.current
@@ -80,10 +84,10 @@ fun AccountDeletionSheet(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.profile_deletion_saved))
             } else {
                 if (passwordMode) {
-                    OutlinedTextField(password, { password = it; error = null }, label = { Text(stringResource(R.string.profile_deletion_password_label)) }, visualTransformation = PasswordVisualTransformation(), enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
+                    NuphosTextField(password, { password = it; error = null }, label = stringResource(R.string.profile_deletion_password_label), visualTransformation = PasswordVisualTransformation(), enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
                 } else {
                     Text(stringResource(R.string.profile_deletion_send_code_to, user.email))
-                    TextButton(enabled = loaded && !busy && !sent, onClick = {
+                    NuphosActionButton(enabled = loaded && !busy && !sent, onClick = {
                         busy = true; error = null
                         scope.launch {
                             try {
@@ -95,41 +99,46 @@ fun AccountDeletionSheet(onDismiss: () -> Unit) {
                             finally { if (current()) busy = false }
                         }
                     }) { Text(if (sent) stringResource(R.string.profile_deletion_code_sent) else stringResource(R.string.profile_deletion_send_code)) }
-                    OutlinedTextField(code, { code = it; error = null }, label = { Text(stringResource(R.string.profile_deletion_code_label)) }, enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
+                    NuphosTextField(code, { code = it; error = null }, label = stringResource(R.string.profile_deletion_code_label), enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
                 }
-                TextButton(enabled = !busy, onClick = { passwordMode = !passwordMode; clearSecrets(); error = null }) { Text(if (passwordMode) stringResource(R.string.profile_deletion_confirm_with_code) else stringResource(R.string.profile_deletion_confirm_with_password)) }
-                OutlinedTextField(confirmation, { confirmation = it; error = null }, label = { Text(stringResource(R.string.profile_deletion_type_delete)) }, enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
-                Button(enabled = loaded && !busy && confirmation == "DELETE" && (if (passwordMode) password.length >= 12 else code.length == 6), onClick = {
-                    busy = true; error = null
-                    scope.launch {
-                        try {
-                            if (!current()) return@launch
-                            val response = AccountApi(token).requestDeletion(confirmation, password = password.takeIf { passwordMode }, code = code.takeIf { !passwordMode })
-                            if (current()) {
-                                clearSecrets()
-                                status = response.request?.status
-                                requestedAt = response.request?.requestedAt.orEmpty()
-                                dueAt = response.request?.dueAt.orEmpty()
-                                if (status == null) {
-                                    loaded = false
-                                    error = noReceipt
+                NuphosActionButton(enabled = !busy, onClick = { passwordMode = !passwordMode; clearSecrets(); error = null }) { Text(if (passwordMode) stringResource(R.string.profile_deletion_confirm_with_code) else stringResource(R.string.profile_deletion_confirm_with_password)) }
+                NuphosTextField(confirmation, { confirmation = it; error = null }, label = stringResource(R.string.profile_deletion_type_delete), enabled = !busy && loaded, modifier = Modifier.fillMaxWidth())
+                NuphosActionButton(
+                    tone = ActionTone.Destructive,
+                    enabled = loaded && !busy && confirmation == "DELETE" && (if (passwordMode) password.length >= 12 else code.length == 6),
+                    onClick = {
+                        busy = true; error = null
+                        scope.launch {
+                            try {
+                                if (!current()) return@launch
+                                val response = AccountApi(token).requestDeletion(confirmation, password = password.takeIf { passwordMode }, code = code.takeIf { !passwordMode })
+                                if (current()) {
+                                    clearSecrets()
+                                    status = response.request?.status
+                                    requestedAt = response.request?.requestedAt.orEmpty()
+                                    dueAt = response.request?.dueAt.orEmpty()
+                                    if (status == null) {
+                                        loaded = false
+                                        error = noReceipt
+                                    }
                                 }
-                            }
-                        } catch (e: CancellationException) { throw e
-                        } catch (e: Exception) {
-                            if (current()) {
-                                clearSecrets()
-                                error = unconfirmed
-                                if (load()) error = if (status == null) notFound else null
-                            }
-                        } finally { if (current()) busy = false }
-                    }
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_deletion_submit)) }
+                            } catch (e: CancellationException) { throw e
+                            } catch (e: Exception) {
+                                if (current()) {
+                                    clearSecrets()
+                                    error = unconfirmed
+                                    if (load()) error = if (status == null) notFound else null
+                                }
+                            } finally { if (current()) busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.profile_deletion_submit)) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (busy) CircularProgressIndicator()
-            TextButton(enabled = !busy, onClick = { busy = true; error = null; scope.launch { load(); if (current()) busy = false } }) { Text(stringResource(R.string.profile_deletion_refresh)) }
-            TextButton(onClick = { clearSecrets(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_close)) }
+            if (busy) M3eLoadingIndicator(size = 28.dp)
+            NuphosActionButton(enabled = !busy, onClick = { busy = true; error = null; scope.launch { load(); if (current()) busy = false } }) { Text(stringResource(R.string.profile_deletion_refresh)) }
+            NuphosActionButton(onClick = { clearSecrets(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_close)) }
         }
     }
 }

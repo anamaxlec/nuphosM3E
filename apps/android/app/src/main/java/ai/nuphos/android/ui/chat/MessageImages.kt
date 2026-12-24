@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64InputStream
@@ -65,7 +66,11 @@ internal object MessageImageDecoder {
     private val supportedMimeTypes = setOf("image/png", "image/jpeg", "image/webp", "image/gif")
     private val header = Regex("data:image/(png|jpeg|jpg|webp|gif);base64", RegexOption.IGNORE_CASE)
 
-    fun decodeFile(file: File, edge: Int): ImageBitmap? = try {
+    suspend fun decodeFile(file: File, edge: Int): ImageBitmap? = withContext(imageDecodeDispatcher) {
+        decodeLocalFile(file, edge)
+    }
+
+    private fun decodeLocalFile(file: File, edge: Int): ImageBitmap? = try {
         if (edge !in 1..2048) null else {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
@@ -135,18 +140,44 @@ internal sealed interface ImageLoad {
 }
 
 @Composable
-internal fun imageLoad(source: String, edge: Int, loader: MessageImageLoader): State<ImageLoad> = produceState<ImageLoad>(ImageLoad.Loading, source, edge, loader) {
-    value = ImageLoad.Loading
-    value = withContext(imageDecodeDispatcher) {
-        loader(source, edge)?.let(ImageLoad::Ready) ?: ImageLoad.Unavailable
+internal fun imageLoad(
+    source: String,
+    edge: Int,
+    loader: MessageImageLoader,
+    cacheKey: String? = null,
+    attempt: Int = 0,
+): State<ImageLoad> {
+    // Keep the synchronous hit for transfer IDs. Hashing a multi-MB data URI on the UI
+    // thread each time it scrolls into view would block input even on a cache hit.
+    val quickKey = remember(source, edge, cacheKey) {
+        val key = cacheKey ?: source.takeIf { it.length <= 256 }?.let(ChatMediaCache::keyForSource)
+        key?.let { ChatMediaCache.bitmapKey(it, edge) }
     }
+    val result = remember(source, edge, cacheKey, attempt) {
+        val hit = quickKey?.let(ChatMediaCache::getBitmap)
+        mutableStateOf<ImageLoad>(if (hit != null) ImageLoad.Ready(hit) else ImageLoad.Loading)
+    }
+    LaunchedEffect(result, loader) {
+        if (result.value is ImageLoad.Ready) return@LaunchedEffect
+        result.value = ImageLoad.Loading
+        val memKey = quickKey ?: withContext(Dispatchers.Default) {
+            ChatMediaCache.bitmapKey(ChatMediaCache.keyForSource(source), edge)
+        }
+        val bitmap = ChatMediaCache.getBitmap(memKey) ?: withContext(imageDecodeDispatcher) {
+            loader(source, edge)
+        }?.also { ChatMediaCache.putBitmap(memKey, it) }
+        result.value = if (bitmap == null) ImageLoad.Unavailable else ImageLoad.Ready(bitmap)
+    }
+    return result
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MessageImages(images: List<String>, messageId: String, loader: MessageImageLoader = inlineImageLoader, originalWriter: ImageOriginalWriter = ImageExports::writeInline, alignEnd: Boolean = false,
     /** Each image's file name where it is known, at the same index, for the viewer's bar. */
-    names: List<String?> = emptyList()) {
+    names: List<String?> = emptyList(),
+    /** Optional stable cache key prefix (e.g. account + transfer group) so cache hits never collide across accounts. */
+    cacheScope: String? = null) {
     // Save only the selected index, never duplicate base64 in saved instance state.
     var selected by rememberSaveable(messageId) { mutableIntStateOf(-1) }
     // Where each thumbnail is and what it shows, for the viewer to grow out of and shrink back into.
@@ -157,7 +188,8 @@ internal fun MessageImages(images: List<String>, messageId: String, loader: Mess
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         images.take(4).forEachIndexed { index, source ->
-            val load by imageLoad(source, 256, loader)
+            val key = cacheScope?.let { "$it:$source" }
+            val load by imageLoad(source, 256, loader, cacheKey = key)
             SideEffect { openers.show(index, (load as? ImageLoad.Ready)?.bitmap) }
             DisposableEffect(openers, index) { onDispose { openers.forget(index) } }
             Box(Modifier.size(96.dp)
@@ -179,7 +211,7 @@ internal fun MessageImages(images: List<String>, messageId: String, loader: Mess
     }
     if (selected >= 0 && images.isNotEmpty()) {
         MessageImagePager(images, selected.coerceAtMost(images.lastIndex), { selected = it }, loader, originalWriter = originalWriter, names = names,
-            openers = openers, onDismiss = { selected = -1 })
+            openers = openers, cacheScope = cacheScope, onDismiss = { selected = -1 })
     }
 }
 
@@ -218,8 +250,7 @@ internal fun VideoPage(source: String, index: Int, count: Int, loader: MessageVi
                     Text(stringResource(R.string.chat_video_loading), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 }
                 failed -> ViewerNote {
-                    TextButton(onClick = { attempt++ }, modifier = androidx.compose.ui.Modifier.semantics { this.testTag = "video-retry" },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    NuphosActionButton(onClick = { attempt++ }, modifier = androidx.compose.ui.Modifier.semantics { this.testTag = "video-retry" }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(androidx.compose.material.icons.Icons.Outlined.Refresh, null)
                             Text(stringResource(R.string.chat_video_load_failed))
@@ -234,7 +265,7 @@ internal fun VideoPage(source: String, index: Int, count: Int, loader: MessageVi
             }
         }
         if (onSave != null && !failed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            ViewerNote { TextButton(onClick = onSave) { Text(stringResource(R.string.chat_video_save)) } }
+            ViewerNote { NuphosActionButton(onClick = onSave) { Text(stringResource(R.string.chat_video_save)) } }
         }
     }
 }

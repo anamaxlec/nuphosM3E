@@ -1,3 +1,20 @@
+# nuphosM3E
+
+**[下载 Android APK](https://github.com/anamaxlec/nuphosM3E/releases/latest)** · [上游项目](https://github.com/nuphos/nuphos)
+
+M3E for Nuphos 是独立维护的 Android 客户端分支，基于 [Nuphos](https://github.com/nuphos/nuphos) 开发，未经上游官方背书。
+本分支在聊天、输入框、菜单和浮层中采用 Material 3 Expressive，并在会话列表显示 Bot 子任务的运行和等待状态。
+
+- 支持 Android 13 及以上版本。正式包名为 `io.github.anamaxlec.nuphosm3e`，与官方版和早期测试版共存，各自保存登录状态与数据。
+- 默认连接 Nuphos Cloud，也可在登录页设置自托管服务。此 APK 未配置 Firebase。可选的后台通知通过前台服务轮询，默认关闭，启用会增加网络和电量消耗，且受系统后台时限约束。
+- 从 `m3e` 分支构建。环境要求见 [Android README](apps/android/README.md)。在 `apps/android` 下运行 `./gradlew :app:assembleSideload`，产物位于 `app/build/outputs/apk/sideload/`。自行构建的 APK 需自行签名。
+
+This independent Android fork uses Material 3 Expressive. The `m3e` branch
+ships a separately signed APK through GitHub Releases. The upstream project
+description, store links and release workflows below refer to Nuphos.
+
+---
+
 <img alt="Nuphos, the open source Grok Bot alternative" src="assets/nuphos-banner.jpg" width="1200">
 
 # Nuphos

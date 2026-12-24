@@ -1,7 +1,12 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import ai.nuphos.android.ui.components.NuphosTextField
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import ai.nuphos.android.R
 import ai.nuphos.android.ui.components.PageEmptyState
 import ai.nuphos.android.ui.theme.IosText
@@ -10,7 +15,6 @@ import ai.nuphos.android.ui.theme.NuphosRadius
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -62,14 +66,11 @@ import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import ai.nuphos.android.ui.components.RuntimeMark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,7 +101,7 @@ import ai.nuphos.android.ui.chat.ChatComposer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AgentPage(
     nav: NavHostController,
@@ -234,7 +235,7 @@ fun AgentPage(
         if (store.phase == AgentStore.Phase.Loaded && store.phaseError != null) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.agent_refresh_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { scope.launch { store.reload() } }) { Text(stringResource(R.string.agent_retry_history)) }
+                NuphosActionButton(tone = ActionTone.Primary, onClick = { scope.launch { store.reload() } }) { Text(stringResource(R.string.agent_retry_history)) }
             }
         }
         val showsArchived = ArchivedList.showsEntry(store.archived, store.archivedFailed)
@@ -257,7 +258,7 @@ fun AgentPage(
                 showInitialLoading || autoLoadingMore -> {
                     RefreshableHistoryState {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = LocalMuted.current)
+                            M3eLoadingIndicator(size = 28.dp, color = LocalMuted.current)
                             Text(
                                 stringResource(R.string.loading_chats),
                                 style = IosText.subheadline,
@@ -290,15 +291,11 @@ fun AgentPage(
                                     textAlign = TextAlign.Center,
                                 )
                             }
-                            Button(
+                            NuphosActionButton(
+                                tone = ActionTone.Primary,
                                 onClick = { scope.launch { store.reload() } },
-                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
-                                shape = NuphosRadius.button,
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
+                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 52.dp),
+                                contentPadding = PaddingValues(horizontal = 24.dp),
                             ) {
                                 Text(stringResource(R.string.try_again), style = IosText.callout, fontWeight = FontWeight.Medium)
                             }
@@ -313,7 +310,7 @@ fun AgentPage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            TextButton(
+                            NuphosActionButton(
                                 onClick = {
                                     autoLoadAttemptedCount = null
                                     scope.launch { store.loadMore() }
@@ -402,7 +399,7 @@ fun AgentPage(
                         }
                         if (store.hasMore) {
                             item(key = "history:more") {
-                                TextButton(onClick = { scope.launch { store.loadMore() } }, modifier = Modifier.fillMaxWidth()) {
+                                NuphosActionButton(onClick = { scope.launch { store.loadMore() } }, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.agent_load_more_tasks))
                                 }
                             }
@@ -666,9 +663,8 @@ internal fun ConversationRow(
                         )
                     }
                     shownStatus == runningLabel -> {
-                        CircularProgressIndicator(
+                        M3eLoadingIndicator(
                             Modifier.size(12.dp).semantics { stateDescription = runningLabel },
-                            strokeWidth = 1.5.dp,
                             color = muted,
                         )
                     }
@@ -837,9 +833,15 @@ internal fun RenameConversationDialog(store: AgentStore, target: AgentConversati
     NuphosAlertDialog(onDismissRequest = { if (!busy) { onClose(); store.clearRowActionError() } },
         title = { Text(stringResource(if (target.isBot) R.string.agent_rename_bot else R.string.agent_rename_task)) },
         text = { Column {
-            OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true,
-                enabled = !busy, label = { Text(stringResource(R.string.agent_title)) }, isError = ai.nuphos.android.data.ConversationActions.validTitle(title) == null,
-                modifier = Modifier.testTag("rename-field"))
+            NuphosTextField(
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                enabled = !busy,
+                label = stringResource(R.string.agent_title),
+                isError = ai.nuphos.android.data.ConversationActions.validTitle(title) == null,
+                modifier = Modifier.fillMaxWidth().testTag("rename-field"),
+            )
             store.rowActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } },
         confirmButton = { NuphosDialogButton(enabled = !busy && ai.nuphos.android.data.ConversationActions.validTitle(title) != null,
@@ -872,6 +874,7 @@ private fun meta(conversation: AgentConversation, status: String?): String {
     return parts.joinToString(" · ")
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmptyState(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -892,7 +895,11 @@ fun EmptyState(
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         if (action != null && onAction != null) {
-            Button(onClick = onAction, modifier = Modifier.padding(top = 16.dp)) { Text(action) }
+            NuphosActionButton(
+                tone = ActionTone.Primary,
+                onClick = onAction,
+                modifier = Modifier.padding(top = 16.dp).heightIn(min = 52.dp),
+            ) { Text(action) }
         }
         footer?.invoke()
     }
@@ -952,6 +959,27 @@ fun NewTaskComposer(
     val selection = remember(account, team?.id, authGeneration, consentRevision) {
         if (account != null && team != null && auth.aiAllowed) auth.runtimeSelections.bind(account, team.id) else null
     }
+    // Pre-warm the runtime catalog while New Task is open so tapping "Runtime >" renders the full
+    // list immediately on frame 0 without an empty stub height jump.
+    LaunchedEffect(selection, auth.token, team?.id, revision, authGeneration, consentRevision) {
+        val target = selection ?: return@LaunchedEffect
+        val token = auth.token ?: return@LaunchedEffect
+        val teamId = team?.id ?: return@LaunchedEffect
+        if (target.catalog.isEmpty()) {
+            try {
+                val saved = ai.nuphos.android.data.AgentRuntimeApi(token, teamId).catalog()
+                if (target.valid && auth.token == token && auth.generation == authGeneration &&
+                    store.workspaceRevision == revision && store.selectedTeam?.id == teamId &&
+                    ai.nuphos.android.session.AiAccess.revision == consentRevision) {
+                    target.saveCatalog(saved)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // RuntimeSetupSheet will still refresh and report errors when opened.
+            }
+        }
+    }
     val quotas = rememberRuntimeQuotas(auth.token, team?.id)
     val runtimeDevices = rememberRuntimeDevices(auth.token, team?.id)
     var setupVisible by remember { mutableStateOf(false) }
@@ -961,7 +989,7 @@ fun NewTaskComposer(
 
     // The notice opens the picker itself, since the chip it refers to
     // sits in the composer at the bottom of the page.
-    if (selection?.reselectionRequired == true) TextButton(onClick = { setupVisible = true }, enabled = setup != null && auth.aiAllowed, modifier = Modifier.padding(horizontal = 4.dp)) {
+    if (selection?.reselectionRequired == true) NuphosActionButton(onClick = { setupVisible = true }, enabled = setup != null && auth.aiAllowed, modifier = Modifier.padding(horizontal = 4.dp)) {
         Text(stringResource(R.string.agent_select_runtime_before_start))
     }
     val draftAuth = ai.nuphos.android.ui.LocalAuthSession.current

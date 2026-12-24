@@ -8,10 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -51,7 +49,7 @@ fun SearchField(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (value.isNotEmpty()) {
-                    IconButton(onClick = { onValueChange("") }) {
+                    NuphosPlainIconButton(onClick = { onValueChange("") }) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.shell_clear))
                     }
                 }
@@ -65,6 +63,6 @@ fun SearchField(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
         )
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        NuphosActionButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
     }
 }

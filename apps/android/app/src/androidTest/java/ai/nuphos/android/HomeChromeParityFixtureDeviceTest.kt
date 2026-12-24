@@ -253,7 +253,7 @@ class HomeChromeParityFixtureDeviceTest {
         assertEquals("Account circle height == 44dp", HomeChromeMetrics.ACCOUNT_CIRCLE_SIZE.toFloat(), dp(account.height), 0.75f)
         assertEquals("Account avatar == 24dp", HomeChromeMetrics.ACCOUNT_AVATAR_SIZE.toFloat(), dp(accountAvatar.width), 0.75f)
 
-        // + and monitor in one 44dp glass capsule, each a 44dp square so its pressed state is a full circle.
+        // + and monitor in one 44dp tonal capsule, each a 44dp square so its pressed state is a full circle.
         assertEquals("Actions capsule height == 44dp", HomeChromeMetrics.ACTION_ITEM_HEIGHT.toFloat(), dp(actions.height), 0.75f)
         assertEquals("Actions capsule width == 88dp", (2 * HomeChromeMetrics.ACTION_ITEM_WIDTH).toFloat(), dp(actions.width), 1f)
         for (tag in listOf("home-create", "home-runtimes")) {
@@ -268,22 +268,21 @@ class HomeChromeParityFixtureDeviceTest {
         assertEquals("16dp trailing margin", HomeChromeMetrics.TOP_BAR_HORIZONTAL_MARGIN.toFloat(), dp(root.right - actions.right), 1.5f)
         assertEquals("Account and actions vertically aligned", account.center.y, actions.center.y, compose.density.density)
 
-        // Floating tab capsule: 360 x 60dp, or the screen less 12dp each side, centred, four equal tabs.
-        val barWidth = minOf(HomeChromeMetrics.TAB_BAR_WIDTH.toFloat(), dp(root.width) - 2 * HomeChromeMetrics.TAB_BAR_MARGIN)
-        assertEquals("Tab capsule width", barWidth, dp(bar.width), 0.75f)
-        assertEquals("Tab capsule height == 60dp", HomeChromeMetrics.TAB_BAR_HEIGHT.toFloat(), dp(bar.height), 0.75f)
-        assertEquals("Tab capsule centred", root.center.x, bar.center.x, compose.density.density)
-        val tabWidth = (barWidth - 2 * HomeChromeMetrics.TAB_BAR_PADDING) / 4
+        // M3E compact icon-only floating navigation pill: 52dp tall, centred, floating clear of the screen edges, 0dp shadow.
+        assertEquals("Section bar height == 52dp", HomeChromeMetrics.TAB_BAR_HEIGHT.toFloat(), dp(bar.height), 0.75f)
+        assertEquals("Section bar centred", root.center.x, bar.center.x, compose.density.density)
+        assertTrue("Section bar floats off the start edge", dp(bar.left - root.left) >= HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET - 1f)
+        assertTrue("Section bar floats off the end edge", dp(root.right - bar.right) >= HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET - 1f)
+        assertTrue("Section bar keeps a bottom gap", dp(root.bottom - bar.bottom) >= HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET - 1f)
         for (route in listOf("chats", "agent", "inbox", "boards")) {
             val tab = compose.onNodeWithTag("home-tab-$route").fetchSemanticsNode().boundsInRoot
-            assertEquals("$route tab width", tabWidth, dp(tab.width), 0.75f)
-            assertEquals("$route tab inset 4dp", HomeChromeMetrics.TAB_BAR_PADDING.toFloat(), dp(tab.top - bar.top), 0.75f)
+            assertEquals("$route tab width", HomeChromeMetrics.TAB_BAR_ITEM_WIDTH.toFloat(), dp(tab.width), 0.75f)
+            assertEquals("$route tab height == 44dp", HomeChromeMetrics.TAB_BAR_ITEM_HEIGHT.toFloat(), dp(tab.height), 0.75f)
         }
-        val botsLabel = compose.onNode(
-            hasAnyAncestor(hasTestTag("home-tab-chats")) and hasText(app.getString(R.string.shell_page_bots)),
-            useUnmergedTree = true,
-        )
-        assertEquals(10.sp, botsLabel.textStyle().fontSize)
+        compose.onNodeWithTag("home-tab-chats").assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.ContentDescription,
+            listOf(app.getString(R.string.shell_page_bots)),
+        ))
         compose.onNodeWithTag("home-tab-chats").assertIsSelected()
 
         capture("bots")

@@ -1,5 +1,10 @@
 package ai.nuphos.android.ui.invitations
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
@@ -56,16 +61,16 @@ private fun invitationSubtitle(invitation: TeamInvitation): String {
 fun InvitationsBanner(store: InvitationsStore, onOpen: () -> Unit) {
     if (store.state.joining != null) {
         store.state.error?.let { message ->
-            TextButton(onClick = onOpen) { Text("$message · " + stringResource(R.string.invitations_review)) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onOpen) { Text("$message · " + stringResource(R.string.invitations_review)) }
         }
         return
     }
     val invitations = store.state.invitations
     if (invitations.isEmpty()) return
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = NuphosRadius.card,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("invitations-banner"),
     ) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +86,7 @@ fun InvitationsBanner(store: InvitationsStore, onOpen: () -> Unit) {
                 else pluralStringResource(R.plurals.invitations_count, invitations.size, invitations.size),
                 Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.invitations_review)) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onOpen, modifier = Modifier.heightIn(min = 44.dp)) { Text(stringResource(R.string.invitations_review)) }
         }
     }
 }
@@ -96,7 +101,7 @@ fun InvitationRows(store: InvitationsStore, enabled: Boolean = true) {
         listError?.let { message ->
             Row(Modifier.fillMaxWidth().testTag("invitations-error"), verticalAlignment = Alignment.CenterVertically) {
                 Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                TextButton(enabled = enabled && !state.refreshing, onClick = { store.retry(null) }) { Text(stringResource(R.string.invitations_retry)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, enabled = enabled && !state.refreshing, onClick = { store.retry(null) }) { Text(stringResource(R.string.invitations_retry)) }
             }
         }
         if (state.refreshing && !state.loaded) {
@@ -117,14 +122,15 @@ fun InvitationRows(store: InvitationsStore, enabled: Boolean = true) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InvitationCard(
     invitation: TeamInvitation, busy: Boolean, working: Boolean, error: String?,
     onAccept: () -> Unit, onReject: () -> Unit, onRetry: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = NuphosRadius.card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth().testTag("invitation:${invitation.id}"),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -143,15 +149,20 @@ private fun InvitationCard(
                     modifier = Modifier.testTag("invitation-error:${invitation.id}"))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onReject, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) {
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = onReject, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) {
                     Text(stringResource(R.string.invitations_reject))
                 }
-                Button(onClick = if (error != null) onRetry else onAccept, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) {
+                NuphosActionButton(
+                    tone = ActionTone.Primary,
+                    onClick = if (error != null) onRetry else onAccept,
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     // The label stays in place under the spinner so the button keeps its width while it works.
                     Box(contentAlignment = Alignment.Center) {
                         Text(stringResource(if (error != null) R.string.invitations_retry else R.string.invitations_accept),
                             Modifier.alpha(if (working) 0f else 1f))
-                        if (working) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        if (working) M3eLoadingIndicator(size = 18.dp, color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -167,11 +178,11 @@ private fun InvitationSkeleton() {
         animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "alpha",
     )
     val bar = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = NuphosRadius.card,
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth().alpha(pulse).testTag("invitation-skeleton")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(bar))
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(bar))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.height(14.dp).width(140.dp).clip(CircleShape).background(bar))
                     Box(Modifier.height(10.dp).width(96.dp).clip(CircleShape).background(bar))
@@ -200,7 +211,9 @@ private fun InvitationsEmpty() {
 @Composable
 fun InvitationsSheet(store: InvitationsStore, onDismiss: () -> Unit) {
     LaunchedEffect(store) { store.refresh() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss) { dismiss ->
+        val onDismiss = dismiss
+
         NuphosSheetHeader(stringResource(R.string.invitations_title), actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) })
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             InvitationRows(store)

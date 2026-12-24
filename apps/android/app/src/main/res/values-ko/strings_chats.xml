@@ -117,4 +117,15 @@
     <string name="chats_working_open">작업 열기</string>
     <string name="chats_link_running_for">실행 중 · %1$s</string>
     <string name="chats_link_no_access">접근 권한 없음</string>
+    <string name="chats_subtasks_running">%1$d개 실행 중</string>
+    <string name="chats_subtasks_waiting">%1$d개 응답 대기</string>
+    <string name="chats_subtasks_running_waiting">%1$d개 실행 중 · %2$d개 응답 대기</string>
+    <string name="pins_subtasks_running">%1$d개 실행 중</string>
+    <string name="pins_subtasks_waiting">%1$d개 응답 대기</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="other">백그라운드 작업 %1$d개 실행 중</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="other">작업 %1$d개 입력 대기 중</item>
+    </plurals>
 </resources>

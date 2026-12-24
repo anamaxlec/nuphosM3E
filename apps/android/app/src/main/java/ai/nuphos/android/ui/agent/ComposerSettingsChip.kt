@@ -28,10 +28,7 @@ fun agentRuntimeLabel(selection: RuntimeSelections.Selection?, labelOverride: St
     }
 }
 
-/**
- * The composer's one settings pill, matching iOS `ComposerControls` (#7494): the runtime's mark and
- * [summary] ("Claude Code · Sonnet"). Tapping opens the popover that holds every composer setting.
- */
+/** Keep the full runtime and model in semantics even when the compact label only names the model. */
 @Composable
 fun ComposerSettingsChip(
     selection: RuntimeSelections.Selection?,
@@ -39,11 +36,12 @@ fun ComposerSettingsChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     provider: String? = null,
+    label: String = summary,
 ) {
     val resolvedProvider = selection?.selected?.provider ?: provider
     val description = stringResource(R.string.composer_settings)
     ComposerChip(
-        title = summary,
+        title = label,
         onClick = onClick,
         modifier = modifier
             .testTag("composer-settings")

@@ -117,4 +117,15 @@
     <string name="chats_working_open">打开任务</string>
     <string name="chats_link_running_for">运行中 · %1$s</string>
     <string name="chats_link_no_access">无权访问</string>
+    <string name="chats_subtasks_running">%1$d 运行中</string>
+    <string name="chats_subtasks_waiting">%1$d 待回复</string>
+    <string name="chats_subtasks_running_waiting">%1$d 运行 · %2$d 待回复</string>
+    <string name="pins_subtasks_running">%1$d 运行中</string>
+    <string name="pins_subtasks_waiting">%1$d 待回复</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="other">%1$d 个后台任务运行中</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="other">%1$d 个任务等待回复</item>
+    </plurals>
 </resources>

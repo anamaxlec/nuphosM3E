@@ -3,12 +3,10 @@ package ai.nuphos.android.ui.components
 import ai.nuphos.android.ui.theme.IosText
 import ai.nuphos.android.ui.theme.NuphosTheme
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,19 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,17 +36,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-/** The numbers [NuphosAlertDialog] is drawn from: iOS 26's alert, a rounded card with capsule buttons side by side. */
+/** Material 3 Expressive alert dialog metrics: `28.dp` container, `CircleShape` spring-morph buttons. */
 object NuphosDialogDefaults {
-    val MaxWidth: Dp = 320.dp
+    val MaxWidth: Dp = 332.dp
     /** The least space between the alert and the screen's edge. */
-    val ScreenMargin: Dp = 40.dp
+    val ScreenMargin: Dp = 32.dp
     val CornerRadius: Dp = 28.dp
-    val Padding: Dp = 22.dp
+    val Padding: Dp = 24.dp
     /** The gap between the title and the message. */
-    val TitleSpacing: Dp = 8.dp
+    val TitleSpacing: Dp = 10.dp
     /** The gap between the message and the buttons. */
-    val ButtonsSpacing: Dp = 20.dp
+    val ButtonsSpacing: Dp = 22.dp
     val ButtonSpacing: Dp = 10.dp
     val ButtonHeight: Dp = 48.dp
     const val PressedScale = 0.97f
@@ -58,9 +54,8 @@ object NuphosDialogDefaults {
 }
 
 /**
- * An alert drawn like iOS's: a raised rounded card with [title] in headline, [text] in the secondary
- * ink, and [dismissButton] and [confirmButton] side by side at its foot. It keeps Material's
- * `AlertDialog` slots so a screen moves over by a rename; put [NuphosDialogButton]s in the button slots.
+ * Pure Material 3 Expressive alert dialog: `28.dp` rounded `surfaceContainerHigh` card with
+ * full-pill [NuphosDialogButton] actions side by side at the bottom.
  */
 @Composable
 fun NuphosAlertDialog(
@@ -73,7 +68,8 @@ fun NuphosAlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
-    val colors = NuphosTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(NuphosDialogDefaults.CornerRadius)
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -87,21 +83,21 @@ fun NuphosAlertDialog(
                 .padding(horizontal = NuphosDialogDefaults.ScreenMargin)
                 .widthIn(max = NuphosDialogDefaults.MaxWidth)
                 .fillMaxWidth()
-                .shadow(24.dp, RoundedCornerShape(NuphosDialogDefaults.CornerRadius))
-                .background(colors.raised, RoundedCornerShape(NuphosDialogDefaults.CornerRadius))
+                .clip(shape)
+                .background(scheme.surfaceContainerHigh, shape)
                 .padding(NuphosDialogDefaults.Padding),
         ) {
             if (icon != null) {
                 Box(Modifier.fillMaxWidth().padding(bottom = NuphosDialogDefaults.TitleSpacing), contentAlignment = Alignment.Center) {
-                    CompositionLocalProvider(LocalContentColor provides colors.textSecondary) { icon() }
+                    CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant) { icon() }
                 }
             }
             if (title != null) {
-                CompositionLocalProvider(LocalContentColor provides colors.textPrimary, LocalTextStyle provides IosText.headline) { title() }
+                CompositionLocalProvider(LocalContentColor provides scheme.onSurface, LocalTextStyle provides IosText.headline) { title() }
             }
             if (text != null) {
                 if (title != null) Spacer(Modifier.height(NuphosDialogDefaults.TitleSpacing))
-                CompositionLocalProvider(LocalContentColor provides colors.textSecondary, LocalTextStyle provides IosText.subheadline) { text() }
+                CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant, LocalTextStyle provides IosText.subheadline) { text() }
             }
             Spacer(Modifier.height(NuphosDialogDefaults.ButtonsSpacing))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuphosDialogDefaults.ButtonSpacing)) {
@@ -113,11 +109,10 @@ fun NuphosAlertDialog(
 }
 
 /**
- * A button for [NuphosAlertDialog]: a full-width sunken capsule with a medium label in the primary
- * ink, or the danger ink when [destructive], as iOS's `.destructive` role. It takes the same arguments
- * as Material's `TextButton`; a label that sets its own color keeps it. It shrinks a little while
- * pressed and has no ripple.
+ * Pure Material 3 Expressive full-pill dialog button (`CircleShape` + [ButtonDefaults.shapes]
+ * spring press morph).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NuphosDialogButton(
     onClick: () -> Unit,
@@ -126,26 +121,20 @@ fun NuphosDialogButton(
     destructive: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val colors = NuphosTheme.colors
-    val ink = if (destructive) colors.danger else colors.textPrimary
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Row(
-        modifier
+    NuphosActionButton(
+        onClick = onClick,
+        enabled = enabled,
+        tone = if (destructive) ActionTone.Destructive else ActionTone.Secondary,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier
             .fillMaxWidth()
-            .scale(if (pressed && enabled) NuphosDialogDefaults.PressedScale else 1f)
-            .clip(CircleShape)
-            .background(colors.sunken)
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = NuphosDialogDefaults.ButtonHeight)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = NuphosDialogDefaults.ButtonHeight),
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (enabled) ink else ink.copy(alpha = NuphosDialogDefaults.DisabledAlpha),
-            LocalTextStyle provides IosText.body.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
-        ) { content() }
+            LocalTextStyle provides IosText.callout.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
+        ) {
+            content()
+        }
     }
 }
 

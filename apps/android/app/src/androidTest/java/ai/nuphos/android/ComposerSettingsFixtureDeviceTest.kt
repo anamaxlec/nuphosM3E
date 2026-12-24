@@ -97,7 +97,6 @@ class ComposerSettingsFixtureDeviceTest {
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Fixture Model", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // One chip, no chip per setting.
         compose.onNodeWithTag("composer-settings").assertIsDisplayed()
@@ -140,6 +139,7 @@ class ComposerSettingsFixtureDeviceTest {
         compose.runOnIdle { assertEquals(setOf("demo-mac"), selection.ids["deviceIds"]) }
 
         // The change is there, and the row counts it, when the settings open again.
+        compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
         compose.openComposerSettings("composer-setting-computers")
         compose.onNodeWithTag("composer-setting-computers").assertTextContains("1")
 
@@ -179,7 +179,6 @@ class ComposerSettingsFixtureDeviceTest {
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Fixture Model", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         compose.openComposerSettings("composer-setting-effort")
         compose.onNodeWithTag("composer-setting-effort").performClick()

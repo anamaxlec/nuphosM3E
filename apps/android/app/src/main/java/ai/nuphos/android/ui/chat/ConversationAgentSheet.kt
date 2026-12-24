@@ -1,5 +1,8 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.R
@@ -44,6 +47,7 @@ internal fun ConversationAgentSheet(
     var refresh by remember(session) { mutableIntStateOf(0) }
     var pendingLocal by remember(session) { mutableStateOf<AgentRuntime?>(null) }
     var committing by remember(session) { mutableStateOf(false) }
+    var animatedDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(session, token, refresh) {
         refreshing = true
         try {
@@ -62,7 +66,7 @@ internal fun ConversationAgentSheet(
             error = null
             try {
                 session.moveAgent(target)
-                if (isCurrent()) onDismiss()
+                if (isCurrent()) (animatedDismiss ?: onDismiss)()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (isCurrent()) {
@@ -75,21 +79,26 @@ internal fun ConversationAgentSheet(
     }
     // Keep one expanded anchor and a stable viewport while the catalog loads or changes.
     // Content remains scrollable on short screens and with large text.
-    ModalBottomSheet(
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    NuphosFloatingSheet(
         containerColor = MaterialTheme.colorScheme.background,
+        heightFraction = 0.76f,
         onDismissRequest = { if (!session.movingAgent && !committing) onDismiss() },
-    ) {
-        Column(Modifier.testTag("conversation-runtime-sheet").fillMaxWidth().heightIn(max = 720.dp).fillMaxHeight()) {
+        dismissOnBackPress = !session.movingAgent && !committing,
+        dismissOnClickOutside = !session.movingAgent && !committing,
+    ) { dismiss ->
+        SideEffect { animatedDismiss = dismiss }
+        val onDismiss = dismiss
+        // Fixed stable viewport height prevents two-stage jumping as the catalog finishes loading.
+        Column(Modifier.testTag("conversation-runtime-sheet").fillMaxWidth().fillMaxHeight()) {
             ai.nuphos.android.ui.agent.RuntimePickerHeader(enabled = !session.movingAgent && !committing, onClose = onDismiss)
             HorizontalDivider()
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (session.movingAgent || committing) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(R.string.composer_switching_runtime)) }
+                if (session.movingAgent || committing) { M3eLinearProgress(Modifier.fillMaxWidth()); Text(stringResource(R.string.composer_switching_runtime)) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (!session.canManage) Text(stringResource(R.string.composer_runtime_view_only))
                 else if (!session.canMoveAgent && !session.movingAgent) Text(stringResource(R.string.composer_runtime_wait))
-                if (refreshing) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(R.string.composer_loading_runtimes)) }
+                if (refreshing) { M3eLinearProgress(Modifier.fillMaxWidth()); Text(stringResource(R.string.composer_loading_runtimes)) }
                 val choices = catalog?.filter { session.isOwner && it.selectable &&
                     it.local?.online != false && quotas[it.id]?.needsSignIn != true }
                 if (choices != null && choices.isEmpty()) {
@@ -104,11 +113,11 @@ internal fun ConversationAgentSheet(
                         else move(target)
                     })
                 onManage?.let { manage ->
-                    TextButton(enabled = !committing && !session.movingAgent && isCurrent(), onClick = manage) {
+                    NuphosActionButton(enabled = !committing && !session.movingAgent && isCurrent(), onClick = manage) {
                         Text(stringResource(R.string.composer_manage_runtimes))
                     }
                 }
-                TextButton(enabled = !refreshing && !committing && !session.movingAgent, onClick = { refresh++ }) { Text(stringResource(R.string.composer_refresh_runtimes)) }
+                NuphosActionButton(enabled = !refreshing && !committing && !session.movingAgent, onClick = { refresh++ }) { Text(stringResource(R.string.composer_refresh_runtimes)) }
             }
         }
     }

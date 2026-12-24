@@ -219,6 +219,7 @@ class ConversationWatchFixtureDeviceTest {
         waitText("Review the plan?")
         val summary = hasAnyAncestor(hasTestTag("task-summary"))
         // As on iOS: one centred title, and a Task's actions under its questions. This reader may not archive.
+        compose.onNodeWithTag("task-summary-dialog").assertIsDisplayed()
         compose.onNodeWithTag("task-summary-title").assertTextEquals(compose.activity.getString(R.string.chat_summary_title))
         compose.onNode(hasText(compose.activity.getString(R.string.chat_task_actions)) and summary).assertIsDisplayed()
         compose.onNodeWithTag("task-summary-archive").assertIsDisplayed().assertIsNotEnabled()

@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.NuphosPlainIconButton
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.data.BackendOrigin
@@ -27,7 +28,6 @@ import ai.nuphos.android.ui.components.NuphosMenu
 import ai.nuphos.android.ui.components.NuphosMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,25 +52,44 @@ fun SavedAccountsList(auth: AuthSession, allowAdding: Boolean, onSwitch: () -> U
     var removing by remember { mutableStateOf<SavedAccount?>(null) }
     val busy = auth.state is AuthSession.State.SigningIn
     val accounts = auth.savedAccounts
-    Column(Modifier.fillMaxWidth().testTag("saved-accounts")) {
+    val totalRows = accounts.size + if (allowAdding) 1 else 0
+    Column(
+        Modifier.fillMaxWidth().testTag("saved-accounts"),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+    ) {
         accounts.forEachIndexed { index, account ->
             val active = auth.state is AuthSession.State.SignedIn && account.token != null && account.token == auth.token
-            AccountRow(account, if (active) auth.user else null, busy,
-                onSelect = { if (!active) { onSwitch(); auth.selectAccount(account.id) } },
-                onEditProfile = onEditProfile,
-                onSignOut = { removing = account })
-            if (index < accounts.lastIndex || allowAdding) Divider()
-        }
-        if (allowAdding) Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = !busy) { onSwitch(); auth.addAccount() }
-                .padding(horizontal = 16.dp, vertical = 8.dp).testTag("saved-accounts-add"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(Modifier.size(36.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, contentDescription = null, Modifier.size(20.dp)) }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = profileSegmentShape(index, totalRows),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                AccountRow(account, if (active) auth.user else null, busy,
+                    onSelect = { if (!active) { onSwitch(); auth.selectAccount(account.id) } },
+                    onEditProfile = onEditProfile,
+                    onSignOut = { removing = account })
             }
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.profile_accounts_add), style = MaterialTheme.typography.bodyLarge)
+        }
+        if (allowAdding) Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = profileSegmentShape(accounts.size, totalRows),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = !busy) { onSwitch(); auth.addAccount() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp).testTag("saved-accounts-add"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(Modifier.size(36.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, contentDescription = null, Modifier.size(20.dp)) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.profile_accounts_add), style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
     removing?.let { account ->
@@ -111,7 +130,7 @@ private fun AccountRow(account: SavedAccount, activeUser: ai.nuphos.android.mode
         if (activeUser != null) Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.profile_accounts_active),
             Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Box {
-            IconButton(onClick = { menu = true }, enabled = !busy) {
+            NuphosPlainIconButton(onClick = { menu = true }, enabled = !busy) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.profile_accounts_options, user.email),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

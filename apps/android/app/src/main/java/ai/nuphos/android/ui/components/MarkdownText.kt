@@ -33,12 +33,10 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -713,7 +711,7 @@ private fun CodeBlockBody(code: String, language: String?, style: TextStyle, cod
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
+                    NuphosPlainIconButton(
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText(headerLabel, code))
@@ -764,10 +762,20 @@ private const val CODE_COPY_FEEDBACK_MS = 1_500L
 private fun NuphosMarkdownImage(url: String, alt: String, onLink: (String) -> Unit) {
     var previewing by remember(url) { mutableStateOf(false) }
     val context = LocalContext.current
-    val request = remember(url, context) {
+    val auth = (context.applicationContext as? ai.nuphos.android.NuphosApplication)?.authSession
+    val account = auth?.user?.id
+    val origin = auth?.serverOrigin
+    val stableKey = remember(url, account, origin) {
+        ai.nuphos.android.ui.chat.ChatMediaCache.run {
+            sha256Hex("$origin:$account:${stableUrlKey(url)}")
+        }
+    }
+    val request = remember(url, stableKey, context) {
         ImageRequest.Builder(context)
             .data(url)
-            .size(CoilSize.ORIGINAL)
+            .memoryCacheKey("md:$stableKey")
+            .diskCacheKey("md:$stableKey")
+            .size(1600)
             .build()
     }
     val painter = rememberAsyncImagePainter(model = request)
@@ -823,7 +831,7 @@ private fun NuphosMarkdownImage(url: String, alt: String, onLink: (String) -> Un
     }
 
     if (previewing) {
-        MarkdownImagePreviewDialog(url = url, alt = label, onDismiss = { previewing = false })
+        MarkdownImagePreviewDialog(url = url, stableKey = stableKey, alt = label, onDismiss = { previewing = false })
     }
 }
 
@@ -834,7 +842,7 @@ private val MARKDOWN_IMAGE_PLACEHOLDER_HEIGHT = 130.dp
 private val MARKDOWN_IMAGE_RADIUS = 12.dp
 
 @Composable
-private fun MarkdownImagePreviewDialog(url: String, alt: String, onDismiss: () -> Unit) {
+private fun MarkdownImagePreviewDialog(url: String, stableKey: String, alt: String, onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -850,8 +858,11 @@ private fun MarkdownImagePreviewDialog(url: String, alt: String, onDismiss: () -
             onDispose {}
         }
         val context = LocalContext.current
-        val request = remember(url, context) {
-            ImageRequest.Builder(context).data(url).size(CoilSize.ORIGINAL).build()
+        val request = remember(url, stableKey, context) {
+            ImageRequest.Builder(context).data(url)
+                .diskCacheKey("md:$stableKey")
+                .memoryCacheKey("md-original:$stableKey")
+                .size(CoilSize.ORIGINAL).build()
         }
         val painter = rememberAsyncImagePainter(model = request)
         val state by painter.state.collectAsState()
@@ -875,11 +886,11 @@ private fun MarkdownImagePreviewDialog(url: String, alt: String, onDismiss: () -
                 .testTag("markdown-image-preview"),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss, modifier = Modifier.testTag("markdown-image-preview-close")) {
+                NuphosActionButton(onClick = onDismiss, modifier = Modifier.testTag("markdown-image-preview-close")) {
                     Text(stringResource(R.string.chat_image_close), color = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { scale = 1f; offset = Offset.Zero }) {
+                NuphosActionButton(onClick = { scale = 1f; offset = Offset.Zero }) {
                     Text(stringResource(R.string.chat_image_reset_zoom), color = Color.White)
                 }
             }

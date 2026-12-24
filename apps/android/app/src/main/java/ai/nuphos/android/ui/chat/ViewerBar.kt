@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosPlainIconButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -112,7 +113,7 @@ internal fun ViewerBar(place: ViewerPlace, zoom: ViewerZoomState?, export: Image
 
 @Composable
 private fun BarButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled,
+    NuphosPlainIconButton(onClick = onClick, enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))) {
         Icon(icon, label)

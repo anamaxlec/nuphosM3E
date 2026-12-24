@@ -133,99 +133,87 @@ enum class NuphosFadeEdge { Top, Bottom }
  * nothing at the bar's inner edge, where the list rests at rest.
  */
 object NuphosEdgeFadeDefaults {
-    /** Wash alpha at the screen edge; dense enough that text scrolled under the status bar does not read. */
-    const val EDGE_ALPHA = 0.94f
-    /** Wash alpha halfway down the bar. */
-    const val MID_ALPHA = 0.72f
+    /** Gentle cushion at the very top of the status bar while keeping scrolled messages legible. */
+    const val EDGE_ALPHA = 0.86f
+    /** Airy translucent veil across the top bar's floating tonal buttons. */
+    const val MID_ALPHA = 0.34f
     /** Fraction of the bar over which the blur stays full before it fades out. */
-    const val BLUR_HOLD = 0.5f
+    const val BLUR_HOLD = 0.35f
     val BlurRadius = 24.dp
+    /** Compact feathering apron below the top bar so messages clear immediately beneath the buttons. */
+    val TopFadeApron = 14.dp
     /**
      * The clear band a floating composer keeps above its card, inside its bottom edge fade, so the transcript
-     * fades out before the card (iOS's scroll edge effect reaches above a `safeAreaInset` composer) and the
-     * last message rests this far clear of it.
+     * fades out before the card and the last message rests this far clear of it.
      */
-    val ComposerFadeBand = 32.dp
+    val ComposerFadeBand = 36.dp
 }
 
 /**
- * A bar's background in the style of iOS 26's scroll edge effect, which the iOS app gets from the system for
- * its navigation bar and tab bar (no custom code in `apps/ios`): the content under the bar is blurred and
- * washed most at the screen [edge] and less towards the content, so it fades out as it scrolls under the bar
- * rather than sitting behind one even sheet.
+ * High-translucency multi-stop fade behind a floating top or bottom bar.
  *
- * The blur is masked with a vertical gradient (an offscreen layer composited with [BlendMode.DstIn]), and the
- * [tint] wash runs from [NuphosEdgeFadeDefaults.EDGE_ALPHA] at the edge to clear; [tint]'s own alpha is ignored.
- * That is one extra offscreen layer the size of the bar on top of the blur [nuphosBackdropGlass] already pays.
- * Blur needs a `RenderEffect` (API 31); the app's minSdk is 33, so there is no older path to fall back to.
- * Where the layer cannot record (some layout previews) the gradient wash still draws alone.
+ * Cushions only the status-bar strip softly at the very top edge, then drops rapidly to full
+ * transparency across and right beneath the tonal top-bar buttons so scrolled messages remain
+ * naturally visible in both light and dark themes without a heavy white or dark fog.
  */
 @Composable
 fun Modifier.nuphosBackdropEdgeFade(
-    state: NuphosBackdropState,
+    @Suppress("UNUSED_PARAMETER") state: NuphosBackdropState,
     tint: Color,
     edge: NuphosFadeEdge,
-    blurRadius: Dp = NuphosEdgeFadeDefaults.BlurRadius,
-): Modifier {
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val blurLayer = rememberGraphicsLayer()
-    val maskedLayer = rememberGraphicsLayer()
-    return onGloballyPositioned { origin = it.boundsInRoot().topLeft }
-        .drawBehind {
-            val layerSize = IntSize(size.width.toInt(), size.height.toInt())
-            if (layerSize.width <= 0 || layerSize.height <= 0) return@drawBehind
-            // From the screen edge (fraction 0) to the content side (fraction 1).
-            val (fromY, toY) = if (edge == NuphosFadeEdge.Top) 0f to size.height else size.height to 0f
-            val radius = blurRadius.toPx()
-            blurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-            blurLayer.record(layerSize) {
-                translate(state.sourceOrigin.x - origin.x, state.sourceOrigin.y - origin.y) {
-                    drawLayer(state.layer)
-                }
-            }
-            maskedLayer.compositingStrategy = CompositingStrategy.Offscreen
-            maskedLayer.record(layerSize) {
-                drawLayer(blurLayer)
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Black,
-                        NuphosEdgeFadeDefaults.BLUR_HOLD to Color.Black,
-                        1f to Color.Transparent,
-                        startY = fromY,
-                        endY = toY,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-            drawLayer(maskedLayer)
-            drawRect(
-                Brush.verticalGradient(
-                    0f to tint.copy(alpha = NuphosEdgeFadeDefaults.EDGE_ALPHA),
-                    0.5f to tint.copy(alpha = NuphosEdgeFadeDefaults.MID_ALPHA),
-                    1f to tint.copy(alpha = 0f),
-                    startY = fromY,
-                    endY = toY,
-                ),
-            )
-        }
+    @Suppress("UNUSED_PARAMETER") blurRadius: Dp = NuphosEdgeFadeDefaults.BlurRadius,
+): Modifier = drawBehind {
+    if (size.width <= 0f || size.height <= 0f) return@drawBehind
+    if (edge == NuphosFadeEdge.Top) {
+        val apronPx = NuphosEdgeFadeDefaults.TopFadeApron.toPx()
+        val totalHeight = size.height + apronPx
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.00f to tint.copy(alpha = 0.86f),
+                0.20f to tint.copy(alpha = 0.66f),
+                0.42f to tint.copy(alpha = 0.34f),
+                0.62f to tint.copy(alpha = 0.14f),
+                0.82f to tint.copy(alpha = 0.03f),
+                1.00f to tint.copy(alpha = 0.00f),
+                startY = 0f,
+                endY = totalHeight,
+            ),
+            topLeft = Offset.Zero,
+            size = Size(size.width, totalHeight),
+        )
+    } else {
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.00f to tint.copy(alpha = 0.00f),
+                0.25f to tint.copy(alpha = 0.12f),
+                0.52f to tint.copy(alpha = 0.36f),
+                0.78f to tint.copy(alpha = 0.68f),
+                1.00f to tint.copy(alpha = 0.88f),
+                startY = 0f,
+                endY = size.height,
+            ),
+            topLeft = Offset.Zero,
+            size = size,
+        )
+    }
 }
 
 /**
  * The band a floating composer keeps above its card ([NuphosEdgeFadeDefaults.ComposerFadeBand]): clear at its top,
- * [canvas] at the card, so what scrolls under it fades into the card's opaque surround instead of being cut off.
- * It is the only fade there: no [nuphosBackdropEdgeFade] blur under it, which smeared bubbles into a grey band.
+ * [canvas] at the card, eased with smooth multi-stop falloff so neither edge reads as a seam.
  */
 @Composable
 fun NuphosComposerFadeBand(canvas: Color) {
     androidx.compose.foundation.layout.Spacer(
         Modifier.fillMaxWidth()
             .height(NuphosEdgeFadeDefaults.ComposerFadeBand)
-            // Eased rather than linear, so neither end of the band reads as an edge.
             .background(Brush.verticalGradient(
-                0f to canvas.copy(alpha = 0f),
-                0.35f to canvas.copy(alpha = 0.3f),
-                0.7f to canvas.copy(alpha = 0.78f),
-                1f to canvas,
+                0.00f to canvas.copy(alpha = 0.00f),
+                0.22f to canvas.copy(alpha = 0.10f),
+                0.45f to canvas.copy(alpha = 0.32f),
+                0.68f to canvas.copy(alpha = 0.65f),
+                0.86f to canvas.copy(alpha = 0.90f),
+                1.00f to canvas,
             ))
             .testTag("composer-fade-band"),
     )

@@ -3,79 +3,84 @@ package ai.nuphos.android.ui.components
 import ai.nuphos.android.R
 import ai.nuphos.android.ui.theme.NuphosTheme
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The numbers [NuphosIconButton] is built from, taken from the toolbar buttons on iOS's login screen. */
+/**
+ * The one chrome fill shared by every top-bar control (Home's account circle and [+ | computer] capsule,
+ * back/more buttons, title pills, sheet and floating-dialog header buttons), Home's navigation bar and the
+ * chat composer, so the top and bottom chrome read as the same grey in Light and Dark.
+ */
+object NuphosChromeDefaults {
+    /** The chrome fill for [scheme]: `surfaceContainerHigh` (Light `#EEECE8`, Dark `#272624`). */
+    fun containerColor(scheme: ColorScheme): Color = scheme.surfaceContainerHigh
+
+    /** The chrome fill of the current theme. */
+    @Composable
+    fun containerColor(): Color = containerColor(MaterialTheme.colorScheme)
+}
+
+/** Shared M3E tonal icon button geometry for top bars and modal headers. */
 object NuphosIconButtonDefaults {
-    /** The glass circle you see. */
+    /** Visual tonal circle diameter (matches Home's 44dp top bar controls). */
     val Size: Dp = 44.dp
-    /** The side of the area that takes a tap: 48 is what Android asks for, so it is a little larger than the circle. */
+    /** Minimum 48dp accessible touch target. */
     val TouchTarget: Dp = 48.dp
-    /** The icon's side: a [content][NuphosIconButton] slot of this size is laid out in the middle of the circle. */
+    /** Inner glyph size centered in the tonal circle. */
     val IconSize: Dp = 16.dp
-    /** The hairline's width, the same 1 as the title capsule beside it. */
-    val BorderWidth: Dp = 1.dp
-    /** The opacity of a pressed button, the dim of an iOS plain button. */
+    /** Borderless M3E tonal button: 0dp stroke. */
+    val BorderWidth: Dp = 0.dp
+    /** Legacy pressed alpha helper retained for defaults tests. */
     const val PressedAlpha = 0.5f
-    /** The opacity of the icon once the button is disabled. */
+    /** Disabled icon alpha. */
     const val DisabledIconAlpha = 0.4f
 
-    /**
-     * The circle's fill: the opaque surface the title capsule between the buttons uses (ChannelScreen's
-     * `ChatTitleCapsule`), so a bar's circles and capsule read as one set of iOS 26 glass items and text
-     * scrolling under the bar does not show through a button. The theme's dark surface follows in dark mode.
-     */
+    /** The chrome fill shared by every top bar, Home's navigation bar and the chat composer (borderless). */
     @Composable
-    fun containerColor(): Color = MaterialTheme.colorScheme.surface
+    fun containerColor(): Color = NuphosChromeDefaults.containerColor()
 
-    /** The circle's hairline: the label colour at 8%, as on the title capsule. */
+    /** Borderless M3E tonal surface. */
     @Composable
-    fun borderColor(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+    fun borderColor(): Color = Color.Transparent
 
-    /** The icon's color: the primary text color, faded once the button is disabled. */
+    /** Icon foreground tint, dimmed when disabled. */
     @Composable
     fun contentColor(enabled: Boolean): Color =
-        NuphosTheme.colors.textPrimary.let { if (enabled) it else it.copy(alpha = DisabledIconAlpha) }
+        MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = DisabledIconAlpha) }
 
-    /** The opacity of a button that is [pressed]: a disabled button doesn't dim any further. */
+    /** Retained opacity helper for unit tests. */
     fun alphaFor(pressed: Boolean, enabled: Boolean): Float = if (pressed && enabled) PressedAlpha else 1f
 }
 
 /**
- * A toolbar button as iOS draws it: a 44 glass circle holding a 16 icon, as `LoginToolbarButton` does
- * today, filled and outlined like the bar's title capsule. [contentDescription] is what a screen reader says, so it is required. [content] gets the
- * icon's tint, and dims with the button while it is pressed.
- *
- * The tap area is 48 across, a little more than the circle, so the button takes 2 more on each side
- * than the login screen's does. Built on Compose foundation and [NuphosTheme] only, so it has no
- * ripple.
+ * Pure Material 3 Expressive filled tonal icon button (borderless,
+ * shape-morph press via [IconButtonDefaults.shapes]) unified across all top bars and sheet headers.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NuphosIconButton(
     onClick: () -> Unit,
@@ -86,33 +91,51 @@ fun NuphosIconButton(
     content: @Composable (tint: Color) -> Unit,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val fg = NuphosIconButtonDefaults.contentColor(enabled)
     Box(
-        modifier = modifier
-            .size(NuphosIconButtonDefaults.TouchTarget)
-            .alpha(NuphosIconButtonDefaults.alphaFor(pressed, enabled))
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { this.contentDescription = contentDescription },
+        modifier = modifier.size(NuphosIconButtonDefaults.TouchTarget),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        FilledTonalIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            shapes = IconButtonDefaults.shapes(),
+            interactionSource = source,
             modifier = Modifier
                 .size(NuphosIconButtonDefaults.Size)
-                .background(NuphosIconButtonDefaults.containerColor(), CircleShape)
-                .border(NuphosIconButtonDefaults.BorderWidth, NuphosIconButtonDefaults.borderColor(), CircleShape),
-            contentAlignment = Alignment.Center,
+                .semantics { this.contentDescription = contentDescription },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = NuphosIconButtonDefaults.containerColor(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                disabledContainerColor = NuphosIconButtonDefaults.containerColor().copy(alpha = 0.6f),
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = NuphosIconButtonDefaults.DisabledIconAlpha),
+            ),
         ) {
-            Box(Modifier.size(NuphosIconButtonDefaults.IconSize)) {
-                content(NuphosIconButtonDefaults.contentColor(enabled))
+            Box(Modifier.size(NuphosIconButtonDefaults.IconSize), contentAlignment = Alignment.Center) {
+                content(fg)
             }
         }
     }
+}
+
+/** A transparent action inside an existing surface, with the same press morph as header buttons. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun NuphosPlainIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    content: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
+        shapes = IconButtonDefaults.shapes(),
+        content = content,
+    )
 }
 
 @Composable

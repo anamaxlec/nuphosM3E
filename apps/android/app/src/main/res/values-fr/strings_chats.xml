@@ -123,4 +123,19 @@
     <string name="chats_working_open">Ouvrir la tâche</string>
     <string name="chats_link_running_for">En cours · %1$s</string>
     <string name="chats_link_no_access">Pas d\'accès</string>
+    <string name="chats_subtasks_running">%1$d en cours</string>
+    <string name="chats_subtasks_waiting">%1$d en attente</string>
+    <string name="chats_subtasks_running_waiting">%1$d en cours · %2$d en attente</string>
+    <string name="pins_subtasks_running">%1$d en cours</string>
+    <string name="pins_subtasks_waiting">%1$d en attente</string>
+    <plurals name="chats_subtasks_running_desc">
+        <item quantity="one">%1$d tâche en cours en arrière-plan</item>
+        <item quantity="many">%1$d tâches en cours en arrière-plan</item>
+        <item quantity="other">%1$d tâches en cours en arrière-plan</item>
+    </plurals>
+    <plurals name="chats_subtasks_waiting_desc">
+        <item quantity="one">%1$d tâche attend votre réponse</item>
+        <item quantity="many">%1$d tâches attendent votre réponse</item>
+        <item quantity="other">%1$d tâches attendent votre réponse</item>
+    </plurals>
 </resources>

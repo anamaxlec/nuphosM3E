@@ -1,6 +1,11 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosCheckbox
+import ai.nuphos.android.ui.components.m3eSegmentShape
+import ai.nuphos.android.ui.components.M3eSegmentedDefaults
 import ai.nuphos.android.ui.components.NuphosListRow
 import ai.nuphos.android.ui.components.NuphosSwitch
 import ai.nuphos.android.ui.components.NuphosIconButton
@@ -9,7 +14,6 @@ import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
 import ai.nuphos.android.R
 import ai.nuphos.android.ui.theme.IosText
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
@@ -18,8 +22,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Computer
@@ -36,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,7 +88,9 @@ fun CredentialPickerSheet(
     LaunchedEffect(store, store.workspaceRevision) { store.loadCredentialOptions(force = true) }
     // An integration question picks one credential to connect: no All there, as on iOS (#6101).
     val allSwitches = providers == null
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) { dismiss ->
+        val onDismiss = dismiss
+
         if (computersOnly) {
             val allSelected = catalog?.let(selection::containsAllComputers) == true
             // All has nothing to pick: the list and Select all show once the switch is off.
@@ -100,6 +103,8 @@ fun CredentialPickerSheet(
             NuphosSheetHeader(
                 title = stringResource(R.string.composer_computers),
                 titleModifier = Modifier.testTag("credential-picker-title"),
+                // 16dp card margin + 16dp row padding: the Done pill lines up with the row's switch, the bulk pill with its label.
+                horizontalPadding = 32.dp,
                 leading = if (!listHidden && catalog != null && !catalog.isEmpty) ({
                     NuphosSheetTextAction(bulkLabel, bulkAction, Modifier.testTag("computer-picker-bulk"))
                 }) else null,
@@ -108,6 +113,7 @@ fun CredentialPickerSheet(
                 },
             )
         } else {
+        val hasAny = if (credentialsOnly) selection.allCredentials || selection.count(devices = false) > 0 else !selection.isEmpty
         NuphosSheetHeader(
             title = when {
                 computersOnly -> stringResource(R.string.composer_choose_computers)
@@ -116,19 +122,24 @@ fun CredentialPickerSheet(
             },
             titleModifier = Modifier.testTag("credential-picker-title"),
             modifier = Modifier.testTag("credential-picker-actions"),
-            leading = if (onConfirm != null) ({ NuphosSheetTextAction(stringResource(R.string.cancel), onDismiss) }) else null,
-            actions = { NuphosSheetTextAction(stringResource(R.string.done), onConfirm ?: onDismiss, emphasized = true) },
+            leading = ({ NuphosSheetTextAction(stringResource(R.string.cancel), onDismiss, Modifier.testTag("credential-picker-cancel")) }),
+            actions = {
+                if (hasAny && catalog != null && !catalog.isEmpty) {
+                    NuphosSheetTextAction(
+                        stringResource(R.string.composer_clear),
+                        onClick = {
+                            onSelectionChange(when {
+                                computersOnly -> selection.clearComputers()
+                                credentialsOnly -> selection.clearCredentials()
+                                else -> selection.clearCredentials().clearComputers()
+                            })
+                        },
+                        modifier = Modifier.testTag("credential-picker-clear"),
+                    )
+                }
+                NuphosSheetTextAction(stringResource(R.string.done), onConfirm ?: onDismiss, emphasized = true)
+            },
         )
-        run {
-            val hasAny = if (credentialsOnly) selection.allCredentials || selection.count(devices = false) > 0 else !selection.isEmpty
-            if (hasAny && catalog != null && !catalog.isEmpty) TextButton(modifier = Modifier.padding(horizontal = 8.dp), onClick = {
-                onSelectionChange(when {
-                    computersOnly -> selection.clearComputers()
-                    credentialsOnly -> selection.clearCredentials()
-                    else -> selection.clearCredentials().clearComputers()
-                })
-            }) { Text(stringResource(R.string.composer_clear)) }
-        }
         }
         when {
             catalog == null && error != null -> Column(Modifier.padding(24.dp)) {
@@ -136,14 +147,13 @@ fun CredentialPickerSheet(
                 NuphosButton(text = stringResource(R.string.composer_retry), onClick = { scope.launch { store.loadCredentialOptions(force = true) } })
             }
             catalog == null -> Column(
-                Modifier.fillMaxWidth().heightIn(min = 216.dp).padding(24.dp),
+                Modifier.fillMaxWidth().heightIn(min = 176.dp).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator(
+                M3eLoadingIndicator(
                     modifier = Modifier.size(20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    strokeWidth = 2.dp,
                 )
                 Text(
                     stringResource(when {
@@ -157,7 +167,7 @@ fun CredentialPickerSheet(
                 )
             }
             catalog.isEmpty -> Column(
-                Modifier.fillMaxWidth().heightIn(min = 216.dp).padding(24.dp),
+                Modifier.fillMaxWidth().heightIn(min = 176.dp).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -217,19 +227,13 @@ fun CredentialPickerSheet(
                         if (allSwitches) item { AllSwitch(devices = true, selection, catalog, onSelectionChange) }
                     }
                     if (!hidden) itemsIndexed(rows, key = { _, item -> item.id }) { index, item ->
-                        if (computersOnly) {
-                            Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(
-                                    topStart = if (index == 0) 16.dp else 0.dp, topEnd = if (index == 0) 16.dp else 0.dp,
-                                    bottomStart = if (index == rows.lastIndex) 16.dp else 0.dp, bottomEnd = if (index == rows.lastIndex) 16.dp else 0.dp)) {
-                                Column {
-                                    CredentialOptionRow(item, selection, onSelectionChange, circles = true)
-                                    if (index < rows.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                }
-                            }
-                        } else CredentialOptionRow(item, selection, onSelectionChange)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = M3eSegmentedDefaults.Gap),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = m3eSegmentShape(index, rows.size),
+                        ) {
+                            CredentialOptionRow(item, selection, onSelectionChange)
+                        }
                     }
                 }
             }
@@ -264,11 +268,9 @@ private fun AllSwitch(devices: Boolean, selection: CredentialSelection, catalog:
 
 @Composable
 private fun CredentialOptionRow(item: CredentialCatalog.Item, selection: CredentialSelection,
-    onSelectionChange: (CredentialSelection) -> Unit, circles: Boolean = false) {
-    val computer = item.provider.optionsKey == "devices"
+    onSelectionChange: (CredentialSelection) -> Unit) {
     Row(Modifier.fillMaxWidth()
-        .then(if (computer) Modifier.toggleable(value = selection.contains(item), role = Role.Checkbox) { onSelectionChange(selection.toggle(item)) }
-        else Modifier.clickable { onSelectionChange(selection.toggle(item)) })
+        .toggleable(value = selection.contains(item), role = Role.Checkbox) { onSelectionChange(selection.toggle(item)) }
         .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f).testTag("credential-label-${item.id}")) {
@@ -276,10 +278,7 @@ private fun CredentialOptionRow(item: CredentialCatalog.Item, selection: Credent
             item.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Box(Modifier.width(48.dp).heightIn(min = 48.dp).testTag("credential-control-${item.id}"), contentAlignment = Alignment.Center) {
-            if (circles) Icon(if (selection.contains(item)) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                null, Modifier.size(22.dp), tint = if (selection.contains(item)) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (computer) NuphosCheckbox(checked = selection.contains(item), onCheckedChange = null)
-            else if (selection.contains(item)) Icon(Icons.Outlined.Check, contentDescription = null)
+            NuphosCheckbox(checked = selection.contains(item), onCheckedChange = null)
         }
     }
 }
@@ -291,18 +290,46 @@ fun PermissionModeSheet(
     onSelect: (PermissionMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        NuphosSheetHeader(
-            title = stringResource(R.string.composer_permission_mode),
-            actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) },
-        )
-        PermissionMode.entries.forEach { option ->
-            NuphosListRow(
-                headlineContent = { Text(option.title) },
-                supportingContent = { Text(option.subtitle) },
-                leadingContent = { Icon(if (option == PermissionMode.Bypass) Icons.Rounded.VerifiedUser else Icons.Outlined.Key, contentDescription = null) },
-                trailingContent = { if (option == mode) Icon(Icons.Outlined.Check, contentDescription = null) },
-                modifier = Modifier.clickable { onSelect(option) },
+    NuphosFloatingSheet(onDismissRequest = onDismiss) { dismiss ->
+        val onDismiss = dismiss
+        Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+            NuphosSheetHeader(
+                title = stringResource(R.string.composer_permission_mode),
+                leading = { NuphosSheetTextAction(stringResource(R.string.cancel), onDismiss) },
+                actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) },
+            )
+            ai.nuphos.android.ui.components.M3eSegmentedItems(
+                items = PermissionMode.entries.map { option ->
+                    {
+                        val selected = option == mode
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                .clickable { onSelect(option) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (option == PermissionMode.Bypass) Icons.Rounded.VerifiedUser else Icons.Outlined.Key,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(option.title, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                Text(option.subtitle, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (selected) {
+                                Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 12.dp).padding(top = 4.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             )
         }
     }

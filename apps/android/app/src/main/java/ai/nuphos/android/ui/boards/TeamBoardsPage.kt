@@ -225,11 +225,10 @@ private fun BoardRow(
                 inset = if (nested) GroupedList.nestedInset else GroupedList.inset,
                 selected = selected,
             ) {
-                Icon(painterResource(R.drawable.home_tab_boards), null, Modifier.size(15.dp), tint = muted)
+                Icon(painterResource(R.drawable.home_tab_boards), null, Modifier.size(16.dp), tint = muted)
                 Text(board.title, Modifier.weight(1f), style = IosText.subheadline, color = NuphosTheme.colors.textPrimary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (pin) Icon(painterResource(R.drawable.bot_pin), null, Modifier.size(12.dp).testTag("boards.pin-badge"), tint = muted)
-                if (!wide) Icon(painterResource(R.drawable.chats_lucide_chevron_right), null, Modifier.size(12.dp), tint = muted)
+                if (pin) Icon(painterResource(R.drawable.bot_pin), null, Modifier.size(13.dp).testTag("boards.pin-badge"), tint = muted)
             }
         }
         if (onTogglePin != null) NuphosMenu(expanded = interactions.menuId == tag, onDismissRequest = interactions::dismiss) {

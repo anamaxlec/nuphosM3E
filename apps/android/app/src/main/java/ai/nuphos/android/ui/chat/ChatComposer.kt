@@ -3,12 +3,9 @@ package ai.nuphos.android.ui.chat
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.R
-import ai.nuphos.android.ui.theme.IosColor
 import ai.nuphos.android.ui.theme.IosText
-import ai.nuphos.android.ui.theme.LocalChatCanvas
-import ai.nuphos.android.ui.theme.LocalDarkTheme
 import ai.nuphos.android.ui.theme.LocalMuted
-import androidx.compose.foundation.BorderStroke
+import ai.nuphos.android.ui.theme.NuphosMotion
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -19,6 +16,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -41,6 +39,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.runtime.State
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,16 +62,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.lifecycle.compose.LifecycleEventEffect
+import ai.nuphos.android.ui.components.NuphosMenu
+import ai.nuphos.android.ui.components.NuphosMenuDivider
+import ai.nuphos.android.ui.components.NuphosMenuItem
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -82,6 +98,7 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -101,6 +118,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +126,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -129,6 +148,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -156,6 +176,8 @@ import java.io.ByteArrayOutputStream
 import ai.nuphos.android.ui.chats.VideoFrames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import ai.nuphos.android.data.AttachmentTransfers
 import ai.nuphos.android.data.AttachmentRetention
@@ -174,12 +196,19 @@ import kotlin.math.abs
  */
 class SendRequest(val refused: () -> Unit = {}, val send: (ComposerSubmission) -> Boolean)
 
+/** Bottom dock spacing for [ChatComposer]: matches [HomeChromeMetrics.TAB_BAR_SCREEN_OFFSET] at rest and tightens above the IME. */
+internal object ComposerDockMetrics {
+    const val BOTTOM_CLOSED_DP = 16
+    const val BOTTOM_IME_OPEN_DP = 8
+    fun bottomPadding(imeVisible: Boolean, closedPadding: Dp = BOTTOM_CLOSED_DP.dp): Dp =
+        if (imeVisible) BOTTOM_IME_OPEN_DP.dp else closedPadding
+}
+
 /**
  * Collapsed this is a single-line capsule; once focused (or holding
- * text/attachments) it opens into runtime controls, the input on its own line,
- * attachment tiles, then Photos/Files/Paste and send/stop.
+ * text/attachments) it shows a full-width editor above a separate toolbar.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatComposer(
     isStreaming: Boolean,
@@ -228,7 +257,7 @@ fun ChatComposer(
     modifier: Modifier = Modifier,
     /** Who the message goes to, e.g. "Message #release-planning" in a chat. */
     placeholder: String? = null,
-    bottomPadding: Dp = 8.dp,
+    bottomPadding: Dp = ComposerDockMetrics.BOTTOM_CLOSED_DP.dp,
     /** Each change raises the keyboard, as choosing to reply does. */
     focusRequest: Int = 0,
     /** Each new nonzero value starts voice input once, as the system assist gesture asks for. */
@@ -255,13 +284,22 @@ fun ChatComposer(
     val turnAhead = effectiveDraftingEnabled && (isStreaming || runtimeTurnActive || sendQueues)
     val prompt = ComposerPrompt.current(turnAhead, sendsDuringTurn)
     var savingSend by remember { mutableStateOf(false) }
+    var showAttachMenu by remember(draft) { mutableStateOf(false) }
+    // Prevents an outside-touch dismissal on the `+` button itself from immediately reopening the non-focusable menu on ACTION_UP.
+    var attachMenuDismissedAt by remember(draft) { mutableLongStateOf(0L) }
     val latestSendAllowed by rememberUpdatedState(effectiveDraftingEnabled && canSubmit)
     val latestDraftingEnabled by rememberUpdatedState(effectiveDraftingEnabled)
     val latestSendKey by rememberUpdatedState(draft?.key)
     val latestOnSend by rememberUpdatedState(onSend)
     var showComputers by remember(draft, store?.workspaceRevision) { mutableStateOf(false) }
     var showModel by remember(modelSettings) { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by remember(draft, showControls, store.workspaceRevision) { mutableStateOf(false) }
+    var settingsHandoff by remember(draft, showControls, store.workspaceRevision) { mutableStateOf(false) }
+    // As the `+` menu's: an outside-touch dismissal on the settings chip itself must not reopen the popover.
+    var settingsDismissedAt by remember(draft) { mutableLongStateOf(0L) }
+    // A settings row that opens a sheet (runtime, model, credentials, computers) while typing: the sheet's own
+    // window holds the keyboard while it is up, so the field keeps its focus and gets the keyboard back after.
+    var restoreImeAfterSheet by remember(draft) { mutableStateOf(false) }
     var picking by remember(draft) { mutableStateOf(false) }
     var pickerError by remember(draft) { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf(false) }
@@ -453,7 +491,6 @@ fun ChatComposer(
     }
     val hasText = text.isNotBlank()
     val hasPayload = hasText || attachments.isNotEmpty()
-    val expanded = (focused || hasPayload)
     LaunchedEffect(rejectedSubmission, effectiveDraftingEnabled, savingSend) {
         val rejected = rejectedSubmission ?: return@LaunchedEffect
         if (savingSend || !effectiveDraftingEnabled) return@LaunchedEffect
@@ -668,8 +705,40 @@ fun ChatComposer(
     }
 
     val colors = MaterialTheme.colorScheme
-    // iOS sets the field in `.body` (17) and its placeholder on one line (ChatComposerBar.swift:268-305).
-    val fieldStyle = IosText.body.copy(color = colors.onSurface)
+    val motionScheme = MaterialTheme.motionScheme
+    val imeVisible = WindowInsets.isImeVisible
+    // A hidden keyboard must not reopen just because the window regains focus.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (!imeVisible) focusManager.clearFocus(force = true)
+    }
+    var imeWasVisible by remember { mutableStateOf(false) }
+    val emptyEditor = text.isEmpty() && attachments.isEmpty()
+    // A focusable popup can hide the IME without ending the editing session.
+    // Only a keyboard dismissal observed outside the menus should collapse the field.
+    val menuOpen = showSettings || showAttachMenu || restoreImeAfterSheet
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(restoreImeAfterSheet) {
+        if (!restoreImeAfterSheet) return@LaunchedEffect
+        val windowFocused = snapshotFlow { windowInfo.isWindowFocused }
+        // A row that opened nothing over this window leaves the keyboard where it is.
+        val covered = withTimeoutOrNull(ComposerImeRestore.SHEET_OPEN_TIMEOUT_MS) { windowFocused.first { !it } } != null
+        if (covered) {
+            windowFocused.first { it }
+            androidx.compose.runtime.withFrameNanos { }
+            if (latestDraftingEnabled) {
+                runCatching { fieldFocus.requestFocus() }
+                keyboard?.show()
+            }
+        }
+        restoreImeAfterSheet = false
+    }
+    LaunchedEffect(imeVisible, focused, menuOpen, emptyEditor) {
+        if (!focused || menuOpen) imeWasVisible = false
+        else if (imeVisible) imeWasVisible = true
+        else if (imeWasVisible && emptyEditor) focusManager.clearFocus()
+    }
+    val editorExpanded = !emptyEditor || showSettings || focused
+    val fieldStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
 
     var promptScopeActive by remember(selectionScope) { mutableStateOf(false) }
     DisposableEffect(selectionScope) {
@@ -693,19 +762,51 @@ fun ChatComposer(
         it.isNotBlank() && it.length <= ai.nuphos.android.data.IncomingShareIntents.MAX_TEXT && canFillPrompt()
     }
     val suggestedNextLabel = stringResource(R.string.composer_suggested_next)
-    // What the corner does with a draft; Stop keeps its own button beside it, as on iOS.
+    // Stop keeps its own button beside the draft action.
     val sendAction = ComposerAction.current(isStreaming = turnAhead, hasPayload = hasPayload,
         canSteer = canSteer && canSubmit, sendsDuringTurn = sendsDuringTurn, canStop = false)
     val fieldLabel = if (prompt == ComposerPrompt.Ask) placeholder ?: stringResource(prompt.label) else stringResource(prompt.label)
+    val hintText = if (prompt == ComposerPrompt.Ask) placeholder ?: stringResource(prompt.hint) else stringResource(prompt.hint)
     val muted = LocalMuted.current
-    val showExpandedChrome = expanded && (!taskComposer || !voice.active)
-    Column(modifier.fillMaxWidth().imePadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+    val showExpandedChrome = editorExpanded && !voice.active
+    val attachEnabled = effectiveDraftingEnabled && !savingSend && !picking && !voice.active
+    val openPhotos: () -> Unit = {
+        pickerTarget = selectionScope
+        photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+    }
+    val openFiles: () -> Unit = {
+        pickerTarget = selectionScope
+        files.launch("*/*")
+    }
+    val pasteClipboard: () -> Unit = {
+        try {
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = clipboard.primaryClip
+            val uris = mutableListOf<Uri>()
+            val pasted = StringBuilder()
+            if (clip != null) for (index in 0 until clip.itemCount) {
+                val item = clip.getItemAt(index)
+                val uri = item.uri
+                if (uri != null) {
+                    require(uri.scheme == "content") { "Choose this file from Files instead." }
+                    uris += uri
+                } else item.text?.let { pasted.append(it) }
+            }
+            if (pasted.isNotEmpty()) updateText(text + pasted)
+            if (uris.isNotEmpty()) loadSelection(uris, false, clip)
+        } catch (_: Exception) { pickerError = resources.getString(R.string.composer_paste_failed) }
+    }
+    val chrome = updateTransition(showExpandedChrome, label = "composer")
+    val expansion = chrome.animateFloat(
+        transitionSpec = { NuphosMotion.settle(NuphosMotion.RESIZE) },
+        label = "composer-expansion",
+    ) { if (it) 1f else 0f }
+    Column(modifier.fillMaxWidth().imePadding().composerBottomPadding(bottomPadding)
+        .padding(horizontal = 12.dp).padding(top = 6.dp),
         verticalArrangement = Arrangement.spacedBy(if (taskComposer) 6.dp else 8.dp)) {
     if (suggestion != null) {
-        // iOS `SuggestionChip` (ConversationView.swift:1245-1269): start-aligned pill, sunken fill, 12x7 padding.
         Surface(
             onClick = {
-                // Check the live session and ownership again; tapping a stale chip never submits anything.
                 if (canFillPrompt() && promptSuggestion() == suggestion) {
                     try { updateText(suggestion) }
                     catch (_: Exception) { pickerError = resources.getString(R.string.composer_draft_save_failed) }
@@ -713,6 +814,8 @@ fun ChatComposer(
             },
             shape = CircleShape,
             color = colors.surfaceContainerHigh,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .testTag("composer-suggestion-chip")
                 .semantics { contentDescription = suggestedNextLabel },
@@ -738,132 +841,159 @@ fun ChatComposer(
             }
         }
     }
-    // iOS `ChatComposerBar` (ChatComposerBar.swift:158-168): one 24pt glass card floating over the transcript, in every
-    // composer. Drawn as the bar's title capsule is: the raised surface, a 1dp ring of the label colour at 8% and a soft
-    // drop shadow, with no tonal tint, so it reads as a single capsule rather than a grey band around a field.
-    val composerShape = RoundedCornerShape(24.dp)
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("chat-composer-surface")
-            .shadow(8.dp, composerShape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            // A pull down puts the keyboard away, as on iOS (ChatComposerBar.swift:244-249).
-            .pullDownToDismiss(enabled = focused, keepsDragsOnField = hasText) { focusManager.clearFocus(); keyboard?.hide() },
-        shape = composerShape,
-        color = IosColor.raised,
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.08f)),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                // iOS `.padding(.top, expanded ? 12 : 0)` in every composer (ChatComposerBar.swift:161): with the field's
-                // 4dp that puts the text 16dp below the card's top, as far as it sits from the leading edge.
-                .padding(top = if (showExpandedChrome) 12.dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(if (showExpandedChrome || !taskComposer) 8.dp else 0.dp),
-        ) {
-            if (showControls) {
-                AnimatedVisibility(
-                    visible = showExpandedChrome,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    // iOS `ComposerControls` (#7494): one chip for runtime and model; its popover holds Runtime,
-                    // Model with Effort and Fast, then Permissions, Credentials and Computers when not under a Bot.
-                    Row(
-                        Modifier
-                            .padding(horizontal = 12.dp)
-                            .testTag("composer-controls-row"),
-                        verticalAlignment = Alignment.CenterVertically,
+    val settingsControl: @Composable () -> Unit = {
+        if (showControls && (chrome.currentState || chrome.targetState)) {
+            val hasRuntime = onChooseAgent != null || agentLabel != null
+            val hasModel = modelSettings != null && modelSettings.config?.status != "unsupported"
+            if (hasRuntime || hasModel || !followsBot) {
+                val runtimeTitle = agentRuntimeLabel(agent, agentLabel)
+                val modelTitle = modelSettings?.config?.modelTitle ?: stringResource(R.string.composer_model)
+                // iOS `ComposerControls.summary`: the runtime, and the model once there is one.
+                val summary = when {
+                    hasRuntime && hasModel -> "$runtimeTitle · $modelTitle"
+                    hasRuntime -> runtimeTitle
+                    hasModel -> modelTitle
+                    else -> stringResource(R.string.composer_settings)
+                }
+                // The popover closes cleanly on handoff so its popup window never ghosts over the child sheet.
+                fun open(action: () -> Unit) {
+                    restoreImeAfterSheet = ComposerImeRestore.shouldRestore(focused, imeVisible)
+                    settingsHandoff = true
+                    showSettings = false
+                    action()
+                }
+                Box(Modifier.testTag("composer-controls-row")) {
+                    ComposerSettingsChip(
+                        selection = agent,
+                        summary = summary,
+                        label = if (hasModel) modelTitle else summary,
+                        onClick = {
+                            if (showSettings) {
+                                settingsHandoff = false
+                                showSettings = false
+                            } else if (android.os.SystemClock.uptimeMillis() - settingsDismissedAt > ComposerImeRestore.REOPEN_GUARD_MS) {
+                                settingsHandoff = false
+                                showSettings = true
+                            }
+                        },
+                        provider = agentProvider,
+                    )
+                    // Never focusable: opening it, its pickers or switching between them keeps the field's keyboard.
+                    NuphosPopover(
+                        expanded = showSettings,
+                        onDismissRequest = {
+                            if (showSettings) {
+                                settingsHandoff = false
+                                showSettings = false
+                                settingsDismissedAt = android.os.SystemClock.uptimeMillis()
+                            }
+                        },
+                        focusable = false,
+                        instantExit = settingsHandoff,
                     ) {
-                        val hasRuntime = onChooseAgent != null || agentLabel != null
-                        val hasModel = modelSettings != null && modelSettings.config?.status != "unsupported"
-                        if (hasRuntime || hasModel || !followsBot) {
-                            val runtimeTitle = agentRuntimeLabel(agent, agentLabel)
-                            val modelTitle = modelSettings?.config?.modelTitle ?: stringResource(R.string.composer_model)
-                            // iOS `ComposerControls.summary`: the runtime, and the model once there is one.
-                            val summary = when {
-                                hasRuntime && hasModel -> "$runtimeTitle · $modelTitle"
-                                hasRuntime -> runtimeTitle
-                                hasModel -> modelTitle
-                                else -> stringResource(R.string.composer_settings)
-                            }
-                            // The popover closes before the sheet of a row opens.
-                            fun open(action: () -> Unit) { showSettings = false; action() }
-                            Box {
-                                ComposerSettingsChip(
-                                    selection = agent,
-                                    summary = summary,
-                                    onClick = { showSettings = true },
-                                    provider = agentProvider,
+                        if (hasRuntime) {
+                            NuphosPopoverRow(
+                                title = stringResource(R.string.agent_runtime),
+                                icon = R.drawable.bot_runtime_cpu,
+                                value = runtimeTitle,
+                                onClick = { open(onChooseAgent ?: { showAgentUsage = true }) },
+                                enabled = agentEnabled,
+                                contentDescription = agentDescription,
+                                modifier = Modifier.testTag("composer-setting-runtime"),
+                            )
+                        }
+                        if (hasModel) {
+                            NuphosPopoverRow(
+                                title = stringResource(R.string.composer_model),
+                                icon = R.drawable.composer_lucide_sparkles,
+                                value = modelTitle,
+                                onClick = { open { showModel = true } },
+                                modifier = Modifier.testTag("composer-setting-model"),
+                                // An in-place change that failed or waits shows here; the sheet retries or cancels it.
+                                detail = pendingModelSettingsNotice(modelSettings) ?: modelSettings.error,
+                                detailColor = if (modelSettings.error != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            )
+                            // Effort and fast: the choices the runtime reports, set in place.
+                            modelSettings.config?.options.orEmpty().filter { it.kind != "model" }.forEach { option ->
+                                NuphosPopoverPickerRow(
+                                    title = option.name,
+                                    icon = R.drawable.bot_access_sliders,
+                                    choices = option.visibleChoices.map { it.value to it.name },
+                                    selected = modelSettings.pending[option.id] ?: option.currentValue,
+                                    onSelect = { value -> scope.launch { modelSettings.select(option.id, value) } },
+                                    enabled = modelSettings.canEdit,
+                                    modifier = Modifier.testTag("composer-setting-${option.kind}"),
+                                    focusable = false,
                                 )
-                                if (showSettings) NuphosPopover(onDismissRequest = { showSettings = false }) {
-                                    if (hasRuntime) {
-                                        NuphosPopoverRow(
-                                            title = stringResource(R.string.agent_runtime),
-                                            value = runtimeTitle,
-                                            onClick = { open(onChooseAgent ?: { showAgentUsage = true }) },
-                                            enabled = agentEnabled,
-                                            contentDescription = agentDescription,
-                                            modifier = Modifier.testTag("composer-setting-runtime"),
-                                        )
-                                    }
-                                    if (hasModel) {
-                                        NuphosPopoverRow(
-                                            title = stringResource(R.string.composer_model),
-                                            value = modelTitle,
-                                            onClick = { open { showModel = true } },
-                                            modifier = Modifier.testTag("composer-setting-model"),
-                                            // An in-place change that failed or waits shows here; the sheet retries or cancels it.
-                                            detail = pendingModelSettingsNotice(modelSettings) ?: modelSettings.error,
-                                            detailColor = if (modelSettings.error != null) MaterialTheme.colorScheme.error else Color.Unspecified,
-                                        )
-                                        // Effort and fast: the choices the runtime reports, set in place.
-                                        modelSettings.config?.options.orEmpty().filter { it.kind != "model" }.forEach { option ->
-                                            NuphosPopoverPickerRow(
-                                                title = option.name,
-                                                choices = option.visibleChoices.map { it.value to it.name },
-                                                selected = modelSettings.pending[option.id] ?: option.currentValue,
-                                                onSelect = { value -> scope.launch { modelSettings.select(option.id, value) } },
-                                                enabled = modelSettings.canEdit,
-                                                modifier = Modifier.testTag("composer-setting-${option.kind}"),
-                                            )
-                                        }
-                                    }
-                                    if (!followsBot) {
-                                        val credentialCount = resolvedSelection.count(devices = false)
-                                        val computerCount = resolvedSelection.count(devices = true)
-                                        NuphosPopoverPickerRow(
-                                            title = stringResource(R.string.composer_permissions),
-                                            choices = PermissionMode.entries.map { it.raw to it.title },
-                                            selected = resolvedMode.raw,
-                                            onSelect = { raw ->
-                                                val picked = PermissionMode.entries.first { it.raw == raw }
-                                                onModeChange?.invoke(picked) ?: store.updatePermissionMode(picked)
-                                            },
-                                            modifier = Modifier.testTag("composer-setting-permissions"),
-                                        )
-                                        NuphosPopoverRow(
-                                            title = stringResource(R.string.composer_credentials),
-                                            value = if (resolvedSelection.allCredentials) stringResource(R.string.composer_all_credentials)
-                                                else if (credentialCount == 0) stringResource(R.string.composer_none)
-                                                else credentialCount.toString(),
-                                            onClick = { open { showIam = true } },
-                                            modifier = Modifier.testTag("composer-setting-credentials"),
-                                        )
-                                        NuphosPopoverRow(
-                                            title = stringResource(R.string.composer_computers),
-                                            value = if (resolvedSelection.allDevices) stringResource(R.string.composer_all_computers)
-                                                else if (computerCount == 0) stringResource(R.string.composer_none)
-                                                else computerCount.toString(),
-                                            onClick = { open { showComputers = true } },
-                                            modifier = Modifier.testTag("composer-setting-computers"),
-                                        )
-                                    }
-                                }
                             }
+                        }
+                        if (!followsBot) {
+                            if (hasRuntime || hasModel) NuphosMenuDivider()
+                            val credentialCount = resolvedSelection.count(devices = false)
+                            val computerCount = resolvedSelection.count(devices = true)
+                            NuphosPopoverPickerRow(
+                                title = stringResource(R.string.composer_permissions),
+                                icon = R.drawable.chat_lucide_shield,
+                                choices = PermissionMode.entries.map { it.raw to it.title },
+                                selected = resolvedMode.raw,
+                                onSelect = { raw ->
+                                    val picked = PermissionMode.entries.first { it.raw == raw }
+                                    onModeChange?.invoke(picked) ?: store.updatePermissionMode(picked)
+                                },
+                                modifier = Modifier.testTag("composer-setting-permissions"),
+                                focusable = false,
+                            )
+                            NuphosPopoverRow(
+                                title = stringResource(R.string.composer_credentials),
+                                icon = R.drawable.composer_lucide_key_round,
+                                value = if (resolvedSelection.allCredentials) stringResource(R.string.composer_all_credentials)
+                                    else if (credentialCount == 0) stringResource(R.string.composer_none)
+                                    else credentialCount.toString(),
+                                onClick = { open { showIam = true } },
+                                modifier = Modifier.testTag("composer-setting-credentials"),
+                            )
+                            NuphosPopoverRow(
+                                title = stringResource(R.string.composer_computers),
+                                icon = R.drawable.bot_access_laptop,
+                                value = if (resolvedSelection.allDevices) stringResource(R.string.composer_all_computers)
+                                    else if (computerCount == 0) stringResource(R.string.composer_none)
+                                    else computerCount.toString(),
+                                onClick = { open { showComputers = true } },
+                                modifier = Modifier.testTag("composer-setting-computers"),
+                            )
                         }
                     }
                 }
             }
+        }
+    }
 
+    // The surface takes the actual intermediate height. Clipping a pre-expanded surface
+    // would cut through its top corners and hide the cursor on the first few frames.
+    val composerShape = RoundedCornerShape(32.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag("chat-composer-surface")
+            .pullDownToDismiss(enabled = focused, keepsDragsOnField = hasText) { focusManager.clearFocus(); keyboard?.hide() },
+        shape = composerShape,
+        // The shared chrome fill: the same grey as Home's navigation bar and every top-bar button.
+        color = ai.nuphos.android.ui.components.NuphosChromeDefaults.containerColor(),
+        border = null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val top = lerp(0, 6.dp.roundToPx(), expansion.value)
+                    val body = measurable.measure(constraints.offset(vertical = -top))
+                    layout(body.width, body.height + top) { body.placeRelative(0, top) }
+                },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             // As on iOS (ChatComposerBar.swift:107-110, 341-375): below controls, matching computers then Bots and Tasks.
             val showMentions = !taskComposer || !voice.active
             val mentionComputers = if (showMentions && activeMention != null && devices != null && mentions != null && devices.teamId == mentions.teamId)
@@ -912,102 +1042,10 @@ fun ChatComposer(
             if (picking) Text(stringResource(R.string.composer_reading_files), modifier = Modifier.padding(horizontal = 12.dp))
             (pickerError ?: storageError)?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp)) }
 
-            // One text field, always in the same place: moving it between
-            // expanded/collapsed branches recreates it and drops focus.
-            Row(
-                Modifier.padding(
-                    start = if (taskComposer && voice.active) 6.dp else if (expanded) 16.dp else 18.dp,
-                    end = if (taskComposer && voice.active) 6.dp else if (expanded) 16.dp else 6.dp,
-                    top = if (showExpandedChrome) 0.dp else 4.dp,
-                    bottom = if (showExpandedChrome) 0.dp else 4.dp,
-                ),
-                // iOS `HStack(spacing: 8)` between the field, the microphone and send (ChatComposerBar.swift:118).
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (voice.active) VoiceRecordingBar(voice, taskComposer = taskComposer, canSend = canSubmit && effectiveDraftingEnabled && !savingSend && !picking, onSendReady = { voiceSendRequested = true }) else BasicTextField(
-                    state = fieldState,
-                    inputTransformation = InputTransformation {
-                        if (!effectiveDraftingEnabled || savingSend) revertAllChanges()
-                        else {
-                            val value = asCharSequence().toString()
-                            if (SessionMention.query(value) == null) dismissedAt = -1
-                            if (SlashCommands.query(value) == null) slashDismissedAt = -1
-                            try {
-                                draft?.key?.let { incomingShares.writeText(it, value) }
-                                if (draft != null) draft.write(value) else localText = value
-                            } catch (_: Exception) {
-                                revertAllChanges()
-                                pickerError = resources.getString(R.string.composer_draft_save_failed)
-                            }
-                        }
-                    },
-                    enabled = effectiveDraftingEnabled && !savingSend,
-                    modifier = Modifier
-                        .weight(1f)
-                        .contentReceiver(receiveContent)
-                        .then(if (expanded) Modifier.heightIn(max = 192.dp) else Modifier)
-                        .padding(vertical = if (expanded) 4.dp else 8.dp)
-                        .focusRequester(fieldFocus)
-                        // A hardware Return sends and Shift-Return breaks the line, as on iOS (ComposerReturn.swift:13-15);
-                        // the on-screen keyboard keeps its own Return.
-                        .onPreviewKeyEvent { event ->
-                            val hardware = event.nativeKeyEvent.device?.isVirtual == false
-                            if (!composerReturnSends(event.key, event.isShiftPressed, hardware, fieldState.composition != null)) false
-                            else {
-                                // A held Return sends once, not once per key repeat.
-                                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) send()
-                                true
-                            }
-                        }
-                        .onFocusChanged { state ->
-                            focused = state.isFocused
-                        }
-                        .semantics {
-                            contentDescription = fieldLabel
-                        },
-                    textStyle = fieldStyle,
-                    // A command the agent knows, opening the message, reads as one token, as the menu wrote it.
-                    outputTransformation = OutputTransformation {
-                        SlashCommands.leading(asCharSequence().toString(), slashCommands)?.let { range ->
-                            addStyle(SpanStyle(fontFamily = FontFamily.Monospace, color = colors.primary, background = colors.primary.copy(alpha = 0.12f)),
-                                range.first, range.last + 1)
-                        }
-                    },
-                    cursorBrush = SolidColor(colors.primary),
-                    // Keep the scroll orientation stable when focus or payload changes.
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (expanded) 8 else 1),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = if (expanded) ImeAction.Default else ImeAction.Send,
-                    ),
-                    onKeyboardAction = KeyboardActionHandler { send() },
-                    decorator = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (text.isEmpty()) {
-                                Text(
-                                    if (prompt == ComposerPrompt.Ask) placeholder ?: stringResource(prompt.hint) else stringResource(prompt.hint),
-                                    style = IosText.body,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = muted,
-                                )
-                            }
-                            inner()
-                        }
-                    },
-                )
-                if (!expanded && !voice.active) {
-                    VoiceMic(taskComposer = taskComposer, enabled = effectiveDraftingEnabled && !picking && !voice.active, onClick = ::startVoice)
-                    TrailingButton(taskComposer = taskComposer, isStreaming = isStreaming || (stopsRuntimeTurn && onStop != null), hasPayload = hasPayload && canSubmit && !picking && !voice.active,
-                        onStop = onStop, onSend = ::send, action = sendAction)
-                }
-            }
-
             AnimatedVisibility(
-                visible = showExpandedChrome && attachments.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                visible = attachments.isNotEmpty() && !voice.active,
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec()),
             ) {
                 LazyRow(
                     Modifier.padding(horizontal = 12.dp),
@@ -1030,57 +1068,170 @@ fun ChatComposer(
                 }
             }
 
-            if (showExpandedChrome) Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
-                    .testTag("composer-bottom-bar"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val attachEnabled = effectiveDraftingEnabled && !savingSend && !picking && !voice.active
-                Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AttachButton(if (taskComposer) painterResource(R.drawable.composer_lucide_image) else rememberVectorPainter(Icons.Outlined.Photo), stringResource(R.string.composer_photos), attachEnabled) {
-                        pickerTarget = selectionScope; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    }
-                    AttachButton(if (taskComposer) painterResource(R.drawable.bot_paperclip) else rememberVectorPainter(Icons.Outlined.AttachFile), stringResource(R.string.composer_files), attachEnabled) {
-                        pickerTarget = selectionScope; files.launch("*/*")
-                    }
-                    AttachButton(if (taskComposer) painterResource(R.drawable.composer_lucide_clipboard_list) else rememberVectorPainter(Icons.Outlined.ContentPaste), stringResource(R.string.composer_paste), attachEnabled) {
-                        try {
-                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = clipboard.primaryClip
-                            val uris = mutableListOf<Uri>()
-                            val pasted = StringBuilder()
-                            if (clip != null) for (index in 0 until clip.itemCount) {
-                                val item = clip.getItemAt(index)
-                                val uri = item.uri
-                                if (uri != null) {
-                                    require(uri.scheme == "content") { "Choose this file from Files instead." }
-                                    uris += uri
-                                } else item.text?.let { pasted.append(it) }
-                            }
-                            if (pasted.isNotEmpty()) updateText(text + pasted)
-                            if (uris.isNotEmpty()) loadSelection(uris, false, clip)
-                        } catch (_: Exception) { pickerError = resources.getString(R.string.composer_paste_failed) }
-                    }
+            if (voice.active) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    VoiceRecordingBar(voice, taskComposer = taskComposer, canSend = canSubmit && effectiveDraftingEnabled && !savingSend && !picking, onSendReady = { voiceSendRequested = true })
                 }
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VoiceMic(taskComposer = taskComposer, enabled = effectiveDraftingEnabled && !picking && !voice.active, onClick = ::startVoice)
-                    val stoppable = onStop != null && (isStreaming || stopsRuntimeTurn)
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (taskComposer) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // With a draft, Stop steps left so the corner keeps sending, as on iOS (6pt apart).
-                        if (stoppable && hasPayload) TrailingButton(taskComposer = taskComposer, isStreaming = true, hasPayload = false, onStop = onStop, onSend = {}, secondary = true)
-                        TrailingButton(
-                            taskComposer = taskComposer,
-                            isStreaming = isStreaming || (stoppable && !hasPayload),
-                            hasPayload = hasPayload && canSubmit && !picking && !voice.active,
-                            onStop = if (hasPayload) null else onStop,
-                            onSend = ::send,
-                            action = sendAction,
+            } else ComposerLayout(expansion = expansion, settings = settingsControl, attach = {
+                Box {
+                    val attachLabel = stringResource(R.string.composer_attachments)
+                    IconButton(
+                        onClick = {
+                            if (showAttachMenu) {
+                                showAttachMenu = false
+                            } else if (android.os.SystemClock.uptimeMillis() - attachMenuDismissedAt > 200L) {
+                                showAttachMenu = true
+                            }
+                        },
+                        enabled = attachEnabled,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(44.dp).testTag("composer-attach")
+                            .semantics { contentDescription = attachLabel },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                        ),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(22.dp))
+                    }
+                    val photosLabel = stringResource(R.string.composer_photos)
+                    val filesLabel = stringResource(R.string.composer_files)
+                    val pasteLabel = stringResource(R.string.composer_paste)
+                    NuphosMenu(
+                        expanded = showAttachMenu,
+                        onDismissRequest = {
+                            if (showAttachMenu) {
+                                showAttachMenu = false
+                                attachMenuDismissedAt = android.os.SystemClock.uptimeMillis()
+                            }
+                        },
+                        focusable = false,
+                    ) {
+                        NuphosMenuItem(
+                            text = photosLabel,
+                            leadingIcon = { tint -> Icon(if (taskComposer) painterResource(R.drawable.composer_lucide_image) else rememberVectorPainter(Icons.Outlined.Photo), null, Modifier.size(18.dp), tint = tint) },
+                            enabled = attachEnabled,
+                            modifier = Modifier.testTag("composer-attach-photos").semantics { contentDescription = photosLabel },
+                            onClick = { showAttachMenu = false; openPhotos() },
+                        )
+                        NuphosMenuItem(
+                            text = filesLabel,
+                            leadingIcon = { tint -> Icon(if (taskComposer) painterResource(R.drawable.bot_paperclip) else rememberVectorPainter(Icons.Outlined.AttachFile), null, Modifier.size(18.dp), tint = tint) },
+                            enabled = attachEnabled,
+                            modifier = Modifier.testTag("composer-attach-files").semantics { contentDescription = filesLabel },
+                            onClick = { showAttachMenu = false; openFiles() },
+                        )
+                        NuphosMenuItem(
+                            text = pasteLabel,
+                            leadingIcon = { tint -> Icon(if (taskComposer) painterResource(R.drawable.composer_lucide_clipboard_list) else rememberVectorPainter(Icons.Outlined.ContentPaste), null, Modifier.size(18.dp), tint = tint) },
+                            enabled = attachEnabled,
+                            modifier = Modifier.testTag("composer-attach-paste").semantics { contentDescription = pasteLabel },
+                            onClick = { showAttachMenu = false; pasteClipboard() },
                         )
                     }
                 }
+            }, actions = {
+                Row(
+                    Modifier.testTag("composer-bottom-bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    VoiceMic(taskComposer = taskComposer, enabled = effectiveDraftingEnabled && !picking, onClick = ::startVoice)
+                    val stoppable = onStop != null && (isStreaming || stopsRuntimeTurn)
+                    if (stoppable) {
+                        SendStopAction(action = ComposerAction.Stop, enabled = true, onClick = checkNotNull(onStop))
+                    }
+                    if (!stoppable || hasPayload) {
+                        SendStopAction(
+                            action = sendAction,
+                            enabled = hasPayload && canSubmit && effectiveDraftingEnabled && !picking && !savingSend,
+                            onClick = { send() },
+                        )
+                    }
+                }
+            }) {
+                BasicTextField(
+                    state = fieldState,
+                    inputTransformation = InputTransformation {
+                        if (!effectiveDraftingEnabled || savingSend) revertAllChanges()
+                        else {
+                            val value = asCharSequence().toString()
+                            if (SessionMention.query(value) == null) dismissedAt = -1
+                            if (SlashCommands.query(value) == null) slashDismissedAt = -1
+                            try {
+                                draft?.key?.let { incomingShares.writeText(it, value) }
+                                if (draft != null) draft.write(value) else localText = value
+                            } catch (_: Exception) {
+                                revertAllChanges()
+                                pickerError = resources.getString(R.string.composer_draft_save_failed)
+                            }
+                        }
+                    },
+                    enabled = effectiveDraftingEnabled && !savingSend,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(NuphosMotion.settle(NuphosMotion.CONTENT))
+                        .contentReceiver(receiveContent)
+                        .heightIn(min = 44.dp, max = 200.dp)
+                        .padding(vertical = 6.dp)
+                        .focusRequester(fieldFocus)
+                        .onPreInterceptKeyBeforeSoftKeyboard { event ->
+                            if (event.key == Key.Back && (showAttachMenu || showSettings)) {
+                                if (event.type == KeyEventType.KeyUp) { showAttachMenu = false; showSettings = false }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        .onPreviewKeyEvent { event ->
+                            val hardware = event.nativeKeyEvent.device?.isVirtual == false
+                            if (!composerReturnSends(event.key, event.isShiftPressed, hardware, fieldState.composition != null)) false
+                            else {
+                                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) send()
+                                true
+                            }
+                        }
+                        .onFocusChanged { state ->
+                            focused = state.isFocused
+                        }
+                        .semantics {
+                            contentDescription = fieldLabel
+                        },
+                    textStyle = fieldStyle,
+                    outputTransformation = OutputTransformation {
+                        SlashCommands.leading(asCharSequence().toString(), slashCommands)?.let { range ->
+                            addStyle(SpanStyle(fontFamily = FontFamily.Monospace, color = colors.primary, background = colors.primary.copy(alpha = 0.12f)),
+                                range.first, range.last + 1)
+                        }
+                    },
+                    cursorBrush = SolidColor(colors.primary),
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (editorExpanded) 8 else 1),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Default,
+                    ),
+                    onKeyboardAction = KeyboardActionHandler { send() },
+                    decorator = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) {
+                                Crossfade(
+                                    targetState = hintText,
+                                    animationSpec = motionScheme.fastEffectsSpec(),
+                                    label = "composer-hint",
+                                ) { currentHint ->
+                                    Text(
+                                        currentHint,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = muted,
+                                    )
+                                }
+                            }
+                            inner()
+                        }
+                    },
+                )
             }
         }
     }
@@ -1161,11 +1312,7 @@ private fun SlashRow(command: AgentCommand, onClick: () -> Unit) {
     }
 }
 
-/**
- * A small pill control for the composer's top row, matching iOS `ComposerChip`
- * (`ChatComposerBar.swift:702-727`): `CircleShape`, `10dp x 6dp` padding, `5dp` gap,
- * `12sp` medium label, and trailing `chevron-down` in `LocalMuted`.
- */
+/** Compact model label in the expanded composer toolbar. */
 @Composable
 internal fun ComposerChip(
     title: String,
@@ -1177,7 +1324,7 @@ internal fun ComposerChip(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val fill = colors.surfaceContainerHigh
+    val fill = colors.surfaceContainerLowest
     val contentAlpha = if (enabled) 1f else 0.38f
     val fg = colors.onSurface.copy(alpha = contentAlpha)
     androidx.compose.runtime.CompositionLocalProvider(
@@ -1188,6 +1335,7 @@ internal fun ComposerChip(
                 .clip(CircleShape)
                 .background(fill, CircleShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .heightIn(min = 34.dp)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1199,7 +1347,7 @@ internal fun ComposerChip(
                 color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = labelModifier,
+                modifier = labelModifier.weight(1f, fill = false),
             )
             if (showsChevron) {
                 Icon(
@@ -1213,12 +1361,71 @@ internal fun ComposerChip(
     }
 }
 
-/** iOS `attachButton` (ChatComposerBar.swift:552-557): a 34 circle with a 17 Lucide glyph in `Theme.body`. */
+/** Follow the keyboard's inset animation directly. A floating IME has no docked height. */
 @Composable
-private fun AttachButton(icon: androidx.compose.ui.graphics.painter.Painter, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(34.dp),
-        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.secondary)) {
-        Icon(icon, label, Modifier.size(17.dp))
+private fun Modifier.composerBottomPadding(closed: Dp): Modifier {
+    val ime = WindowInsets.ime
+    val navigation = WindowInsets.navigationBars
+    return layout { measurable, constraints ->
+        val rise = (ime.getBottom(this) - navigation.getBottom(this)).coerceAtLeast(0)
+        val fraction = (rise / 120.dp.toPx()).coerceAtMost(1f)
+        val bottom = lerp(closed.roundToPx(), ComposerDockMetrics.BOTTOM_IME_OPEN_DP.dp.roundToPx(), fraction)
+        val child = measurable.measure(constraints.offset(vertical = -bottom))
+        layout(child.width, child.height + bottom) { child.placeRelative(0, 0) }
+    }
+}
+
+/** Measure controls first so a narrow screen or a second send action can only shorten the chip.
+ * The editor stays in one composition slot across both arrangements, preserving IME and selection. */
+@Composable
+private fun ComposerLayout(
+    expansion: State<Float>,
+    settings: @Composable () -> Unit,
+    attach: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    editor: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+        content = {
+            Box { attach() }
+            Box { actions() }
+            Box { settings() }
+            Box { editor() }
+        },
+    ) { children, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val width = constraints.maxWidth
+        val start = children[0].measure(loose)
+        val end = children[1].measure(loose)
+        val gap = 4.dp.roundToPx()
+        val middle = (width - start.width - end.width - gap * 2).coerceAtLeast(0)
+        val chip = children[2].measure(loose.copy(maxWidth = middle))
+        val barHeight = maxOf(start.height, end.height, chip.height)
+        // Read the shared progress during measurement, without recomposing the text field.
+        // Clear the plus button vertically before moving the editor across it.
+        val progress = expansion.value.coerceIn(0f, 1f)
+        val horizontal = ((progress - 0.32f) / 0.68f).coerceIn(0f, 1f)
+        val expandedInset = 12.dp.roundToPx()
+        val inset = lerp(start.width + gap, expandedInset, horizontal)
+        val field = children[3].measure(loose.copy(
+            maxWidth = lerp(middle, (width - expandedInset * 2).coerceAtLeast(0), horizontal),
+            maxHeight = (loose.maxHeight - lerp(0, barHeight, progress)).coerceAtLeast(0),
+        ))
+        val single = maxOf(field.height, barHeight)
+        val height = lerp(single, field.height + barHeight, progress)
+        layout(width, height) {
+            val barCenter = height - barHeight / 2
+            start.placeRelative(0, barCenter - start.height / 2)
+            end.placeRelative(width - end.width, barCenter - end.height / 2)
+            field.placeRelative(inset, lerp((single - field.height) / 2, 0, progress))
+            // Keep the model control out of the editor's path in both directions.
+            if (progress > 0.6f && chip.width > 0) {
+                chip.placeRelativeWithLayer(start.width + gap, barCenter - chip.height / 2) {
+                    alpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                }
+            }
+        }
     }
 }
 
@@ -1253,44 +1460,45 @@ private fun Modifier.pullDownToDismiss(enabled: Boolean, keepsDragsOnField: Bool
     }
 
 /**
- * iOS `trailingButton` and `primaryButton` (ChatComposerBar.swift:580-622): a 34 circle filled in the
- * heading colour with a surface glyph while there is something to send or a turn to stop, and a 60%
- * muted one otherwise. A Stop stepped aside for a draft is the muted 18% disc with a heading glyph.
+ * One circular M3E Expressive send button (`FilledIconButton` with shape-morph press): Stop while
+ * streaming, primary Send once there is a payload, a quiet tonal disc otherwise. No split menu.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TrailingButton(
-    taskComposer: Boolean,
-    isStreaming: Boolean,
-    hasPayload: Boolean,
-    onStop: (() -> Unit)?,
-    onSend: () -> Unit,
-    action: ComposerAction = ComposerAction.Send,
-    secondary: Boolean = false,
-) {
+private fun SendStopAction(action: ComposerAction, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val muted = if (taskComposer) LocalMuted.current else colors.onSurfaceVariant
-    val chatCanvas = if (taskComposer) LocalChatCanvas.current else colors.surface
-    val stop = isStreaming && onStop != null
-    val filled = stop || hasPayload
-    val container = when {
-        secondary -> muted.copy(alpha = 0.18f)
-        filled -> colors.onSurface
-        else -> muted.copy(alpha = 0.6f)
-    }
-    val content = if (secondary) colors.onSurface else chatCanvas
+    val motion = MaterialTheme.motionScheme
+    val stop = action == ComposerAction.Stop
+    val container by animateColorAsState(
+        targetValue = when { stop -> colors.errorContainer; enabled -> colors.primary; else -> colors.surfaceContainerHighest },
+        animationSpec = motion.fastEffectsSpec(), label = "composer-send-bg",
+    )
+    val content by animateColorAsState(
+        targetValue = when { stop -> colors.onErrorContainer; enabled -> colors.onPrimary; else -> colors.onSurfaceVariant },
+        animationSpec = motion.fastEffectsSpec(), label = "composer-send-fg",
+    )
+    val sendLabel = stringResource(action.label)
     FilledIconButton(
-        onClick = if (stop) onStop else onSend,
-        enabled = stop || hasPayload,
-        modifier = Modifier.size(34.dp).testTag(if (stop) "composer-stop" else "composer-send"),
-        shape = CircleShape,
+        onClick = onClick,
+        enabled = enabled,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = Modifier
+            .size(44.dp)
+            .testTag(if (stop) "composer-stop" else "composer-send")
+            .semantics {
+                role = Role.Button
+                contentDescription = sendLabel
+            },
         colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = container, contentColor = content,
-            disabledContainerColor = container, disabledContentColor = content,
+            containerColor = container,
+            contentColor = content,
+            disabledContainerColor = container,
+            disabledContentColor = content,
         ),
     ) {
-        // iOS draws every action with a 16pt Lucide glyph (`LucideIcon`, ChatComposerBar.swift:584, 602).
-        val shown = if (stop) ComposerAction.Stop else action
-        Icon(painterResource(shown.icon), contentDescription = stringResource(shown.label), modifier = Modifier.size(16.dp))
+        Crossfade(targetState = action.icon, animationSpec = motion.fastEffectsSpec(), label = "composer-send-icon") { iconRes ->
+            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -1469,4 +1677,15 @@ internal fun loadImage(input: AttachmentRetention.Input, remaining: Long): Compo
     } finally { if (resized !== bitmap) resized.recycle(); bitmap.recycle() }
     val name = input.name.substringBeforeLast('.', input.name) + ".jpg"
     return ComposerAttachment(name = name, kind = ComposerAttachment.Kind.Image(out.toByteArray()))
+}
+
+/** How the composer keeps the keyboard across its settings popover and the sheets its rows open. */
+internal object ComposerImeRestore {
+    /** A tap that dismissed a non-focusable menu through its own chip does not reopen it within this window. */
+    const val REOPEN_GUARD_MS = 200L
+    /** How long a row's sheet may take to cover the composer's window before the restore is dropped. */
+    const val SHEET_OPEN_TIMEOUT_MS = 1_500L
+
+    /** The keyboard comes back after a row's sheet only if the field had it when the row was tapped. */
+    fun shouldRestore(focused: Boolean, imeVisible: Boolean): Boolean = focused && imeVisible
 }

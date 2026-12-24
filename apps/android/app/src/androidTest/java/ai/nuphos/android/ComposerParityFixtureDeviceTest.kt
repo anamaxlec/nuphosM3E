@@ -56,18 +56,18 @@ class ComposerParityFixtureDeviceTest {
         }
     }
 
-    @Test fun buttonsAreTheIosThirtyFourPointDiscs() {
+    @Test fun attachMenuHoldsTheAttachmentActions() {
         render()
-        // Collapsed: the mic and Send sit beside the field.
-        compose.onNodeWithContentDescription("Voice input").assertWidthIsEqualTo(34.dp).assertHeightIsEqualTo(34.dp)
-        compose.onNodeWithContentDescription("Send").assertWidthIsEqualTo(34.dp).assertIsNotEnabled()
-        field().performClick()
+        // Traditional M3E layout: a (+) menu holds Photos/Files/Paste, and one Send sits at the end.
+        compose.onNodeWithContentDescription("Voice input").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithTag("composer-attach").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("Photos").fetchSemanticsNodes().isNotEmpty() }
         for (label in listOf("Photos", "Files", "Paste")) {
-            compose.onNodeWithContentDescription(label).assertWidthIsEqualTo(34.dp).assertHeightIsEqualTo(34.dp)
+            compose.onNodeWithContentDescription(label).assertIsDisplayed()
         }
         field().performTextInput("hello")
-        compose.onNodeWithContentDescription("Send").assertWidthIsEqualTo(34.dp).assertIsEnabled()
+        compose.onNodeWithContentDescription("Send").assertIsEnabled()
         assertEquals(0, sends)
     }
 

@@ -3,6 +3,7 @@ package ai.nuphos.android.ui.theme
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -121,6 +122,8 @@ fun NuphosTheme(
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkScheme else LightScheme,
+        // Material 3 Expressive motion for Material components (spatial springs and effects specs).
+        motionScheme = MotionScheme.expressive(),
         typography = NuphosTypography,
         shapes = NuphosShapes,
         content = {
@@ -131,8 +134,7 @@ fun NuphosTheme(
                 LocalAvatarForeground provides if (darkTheme) BrandLight else Color.White,
                 LocalMuted provides if (darkTheme) MutedDark else MutedLight,
                 LocalDarkTheme provides darkTheme,
-                // iOS highlights a held row instead of rippling; Material components that draw their own ripple keep it.
-                LocalIndication provides NuphosPressIndication(if (darkTheme) Color.White else Color.Black),
+                LocalIndication provides NuphosRippleIndication(color = if (darkTheme) Color.White else Color.Black),
                 LocalNuphosColors provides if (darkTheme) NuphosDarkColors else NuphosLightColors,
                 LocalNuphosShapes provides NuphosShapeTokens,
                 LocalNuphosSpacing provides NuphosSpacingTokens,

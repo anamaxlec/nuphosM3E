@@ -36,7 +36,15 @@ class SentAttachmentsFixtureDeviceTest {
     @get:Rule val compose = createComposeRule()
     /** A control in the viewer's bar, by the label it reads out. */
     private fun bar(label: String) = compose.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag("viewer-bar")))
-    private val id = "0123456789abcdef01234567"
+    private val id = UUID.randomUUID().toString().replace("-", "").take(24)
+
+    @androidx.compose.runtime.Composable
+    private fun AttachmentTheme(content: @androidx.compose.runtime.Composable () -> Unit) {
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NuphosApplication
+        androidx.compose.runtime.CompositionLocalProvider(ai.nuphos.android.ui.LocalAuthSession provides app.authSession) {
+            NuphosTheme { content() }
+        }
+    }
     private val attachment = TransferUpload(id, listOf("red.png", "blue.png", "report.txt"))
     private fun png(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
@@ -77,7 +85,7 @@ class SentAttachmentsFixtureDeviceTest {
             Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output)), true)
         try {
             val repo = repository()
-            compose.setContent { NuphosTheme { Surface(Modifier.fillMaxSize()) {
+            compose.setContent { AttachmentTheme { Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { TransferCard(attachment, { group() }, true, { true }, repo, compact = true) }
             } } }
             loaded()
@@ -106,7 +114,7 @@ class SentAttachmentsFixtureDeviceTest {
         val readable = mutableStateOf(false)
         val status = AtomicInteger(403)
         val repo = repository({ status.get() })
-        compose.setContent { NuphosTheme { Surface(Modifier.fillMaxSize()) {
+        compose.setContent { AttachmentTheme { Surface(Modifier.fillMaxSize()) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 TransferCard(attachment, { if (!readable.value) error("synthetic unavailable") else group() }, true, { true }, repo)
             }
@@ -127,7 +135,7 @@ class SentAttachmentsFixtureDeviceTest {
     @Test fun revokedAccessClosesImageViewerAndRemovesRemoteContent() {
         val allowed = mutableStateOf(true)
         val repo = repository()
-        compose.setContent { NuphosTheme { Surface {
+        compose.setContent { AttachmentTheme { Surface {
             TransferCard(attachment, { group() }, allowed.value, { allowed.value }, repo)
         } } }
         loaded()

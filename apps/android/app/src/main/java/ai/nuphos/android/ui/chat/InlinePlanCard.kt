@@ -1,8 +1,12 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
-import androidx.compose.foundation.BorderStroke
+import ai.nuphos.android.ui.components.NuphosTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -36,7 +40,7 @@ internal val ChatPart.Tool.planId: String?
  * Approve / Request changes / Reject only while the plan is still proposed and
  * the conversation is writable. Polls while the plan is active.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun InlinePlanCard(planId: String, session: ChatSession) {
     val state = remember(planId, session) { InlinePlanState() }
@@ -58,16 +62,17 @@ internal fun InlinePlanCard(planId: String, session: ChatSession) {
     }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("inline-plan:$planId"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val p = plan
             if (p == null) {
                 if (error != null) Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    M3eLoadingIndicator(size = 18.dp)
                     Text(stringResource(R.string.chat_plan_loading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 return@Column
@@ -100,10 +105,13 @@ internal fun InlinePlanCard(planId: String, session: ChatSession) {
             if (p.status == "proposed" && !session.readOnly) {
                 val enabled = !busy && !session.isStreaming
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = enabled && p.isReadyForApproval, onClick = { decide(approve = true) }) { Text(stringResource(R.string.approve)) }
-                    OutlinedButton(enabled = enabled, onClick = { revise = true }) { Text(stringResource(R.string.chat_plan_request_changes)) }
-                    OutlinedButton(enabled = enabled, onClick = { decide(approve = false) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.chat_plan_reject)) }
+                    NuphosActionButton(tone = ActionTone.Primary, enabled = enabled && p.isReadyForApproval, onClick = { decide(approve = true) }) { Text(stringResource(R.string.approve)) }
+                    NuphosActionButton(enabled = enabled, onClick = { revise = true }) { Text(stringResource(R.string.chat_plan_request_changes)) }
+                    NuphosActionButton(
+                        tone = ActionTone.Destructive,
+                        enabled = enabled,
+                        onClick = { decide(approve = false) },
+                    ) { Text(stringResource(R.string.chat_plan_reject)) }
                 }
             }
             if (p.status == "proposed" && !p.isReadyForApproval) {
@@ -114,7 +122,7 @@ internal fun InlinePlanCard(planId: String, session: ChatSession) {
         }
     }
     if (revise) NuphosAlertDialog(onDismissRequest = { revise = false }, title = { Text(stringResource(R.string.chat_plan_request_changes)) },
-        text = { OutlinedTextField(reason, { reason = it }, label = { Text(stringResource(R.string.chat_plan_change_prompt)) }) },
+        text = { NuphosTextField(reason, { reason = it }, label = stringResource(R.string.chat_plan_change_prompt), modifier = Modifier.fillMaxWidth()) },
         confirmButton = { NuphosDialogButton(enabled = reason.isNotBlank(), onClick = { session.requestPlanChanges(reason); reason = ""; revise = false }) { Text(stringResource(R.string.send)) } },
         dismissButton = { NuphosDialogButton(onClick = { revise = false }) { Text(stringResource(R.string.cancel)) } })
 }

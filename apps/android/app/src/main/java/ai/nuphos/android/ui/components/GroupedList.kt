@@ -41,27 +41,27 @@ internal object GroupedList {
     val nestedInset = 36.dp
 }
 
-/** The part of a card one row takes: round at the card's own ends, with a line under every row but the [last]. */
+/** M3E segmented card row: `24.dp` outer / `4.dp` inner corners, `2.dp` gap, borderless `surfaceContainer` fill. */
 @Composable
 internal fun GroupedCard(first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val top = if (first) NuphosRadius.cardCorner else 0.dp
-    val bottom = if (last) NuphosRadius.cardCorner else 0.dp
-    val line = NuphosTheme.colors.textPrimary.copy(alpha = 0.08f)
+    val outer = M3eSegmentedDefaults.OuterRadius
+    val inner = M3eSegmentedDefaults.InnerRadius
+    val top = if (first) outer else inner
+    val bottom = if (last) outer else inner
     Box(
-        modifier.fillMaxWidth().padding(horizontal = GroupedList.margin).clip(RoundedCornerShape(top, top, bottom, bottom))
-            .background(NuphosTheme.colors.sheet).drawWithContent {
-                drawContent()
-                if (!last) {
-                    val inset = GroupedList.inset.toPx()
-                    val thickness = 0.5.dp.toPx()
-                    drawRect(line, Offset(if (layoutDirection == LayoutDirection.Ltr) inset else 0f, size.height - thickness),
-                        Size(size.width - inset, thickness))
-                }
-            },
+        modifier
+            .fillMaxWidth()
+            .padding(
+                start = GroupedList.margin,
+                end = GroupedList.margin,
+                bottom = if (last) 0.dp else M3eSegmentedDefaults.Gap,
+            )
+            .clip(RoundedCornerShape(top, top, bottom, bottom))
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer),
     ) { content() }
 }
 
-/** A row's content on its card. [modifier] carries what the row does. */
+/** A row's content on its M3E segmented card. [modifier] carries what the row does. */
 @Composable
 internal fun GroupedRow(
     minHeight: Dp,
@@ -70,8 +70,13 @@ internal fun GroupedRow(
     selected: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val bg = if (selected) {
+        androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+    }
     Row(
-        Modifier.fillMaxWidth().background(if (selected) NuphosTheme.colors.sunken else NuphosTheme.colors.sheet)
+        Modifier.fillMaxWidth().background(bg)
             .then(modifier).heightIn(min = minHeight).padding(start = inset, end = GroupedList.inset),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,

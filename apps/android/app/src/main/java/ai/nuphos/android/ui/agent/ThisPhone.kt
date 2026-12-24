@@ -1,5 +1,7 @@
 package ai.nuphos.android.ui.agent
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import ai.nuphos.android.phone.PhoneCodexState
 import ai.nuphos.android.phone.PhoneRuntime
@@ -12,9 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,9 +110,11 @@ internal fun ThisPhoneControls(controller: PhoneRuntimeController) {
         else if (!running) Text(stringResource(R.string.phone_runtime_use_body),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            if (running) TextButton(onClick = controller::stop, modifier = Modifier.testTag("this-phone-stop")) { Text(stringResource(R.string.phone_runtime_stop)) }
-            else if (state != PhoneRuntimeState.Stopped(StopReason.Unavailable))
-                OutlinedButton(onClick = controller::start, modifier = Modifier.testTag("this-phone-use")) { Text(stringResource(R.string.phone_runtime_use)) }
+            if (running) NuphosActionButton(tone = ActionTone.Destructive, onClick = controller::stop, modifier = Modifier.testTag("this-phone-stop")) { Text(stringResource(R.string.phone_runtime_stop)) }
+            else if (state != PhoneRuntimeState.Stopped(StopReason.Unavailable)) {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                NuphosActionButton(onClick = controller::start, modifier = Modifier.testTag("this-phone-use")) { Text(stringResource(R.string.phone_runtime_use)) }
+            }
         }
     }
 }

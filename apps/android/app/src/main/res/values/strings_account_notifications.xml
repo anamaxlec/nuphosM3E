@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">Offline</string>
     <string name="account_notifications">Notifications</string>
     <string name="computer_notifications_load_failed">Couldn\'t load computers.</string>
+    <string name="account_local_push_title">Background real-time notifications (No Firebase)</string>
+    <string name="account_local_push_help">Keep listening in the background for Bot replies, pending decisions, and task updates without Google Firebase.</string>
+    <string name="local_push_status_channel">Background notification service</string>
+    <string name="local_push_status_title">Nuphos notifications active</string>
+    <string name="local_push_status_body">Listening for new replies and approvals.</string>
+    <string name="local_push_decision_body">Needs your input</string>
+    <string name="local_push_task_updated_body">Task updated</string>
 </resources>

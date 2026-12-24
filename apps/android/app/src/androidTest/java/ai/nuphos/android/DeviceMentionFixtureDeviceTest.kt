@@ -83,7 +83,7 @@ class DeviceMentionFixtureDeviceTest {
         compose.onNodeWithText("…-mac").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("…c-pc").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("…-mac").performScrollTo()
-        compose.onNodeWithContentDescription("Photos").assertIsDisplayed()
+        compose.onNodeWithTag("composer-attach").assertIsDisplayed()
         compose.onNodeWithContentDescription("Send").assertIsDisplayed()
         snap("synthetic-device-mention-light")
         compose.runOnIdle { dark = true }

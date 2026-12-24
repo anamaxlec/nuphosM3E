@@ -9,4 +9,11 @@
     <string name="computer_notifications_offline">Sin conexión</string>
     <string name="account_notifications">Notificaciones</string>
     <string name="computer_notifications_load_failed">No se pudieron cargar las computadoras.</string>
+    <string name="account_local_push_title">Notificaciones en segundo plano (sin Firebase)</string>
+    <string name="account_local_push_help">Consulta las respuestas de los Bots, las solicitudes de aprobación y las novedades de las tareas en segundo plano sin Firebase.</string>
+    <string name="local_push_status_channel">Servicio de notificaciones en segundo plano</string>
+    <string name="local_push_status_title">Notificaciones de Nuphos activas</string>
+    <string name="local_push_status_body">Buscando respuestas y solicitudes de aprobación nuevas.</string>
+    <string name="local_push_decision_body">Necesita tu respuesta</string>
+    <string name="local_push_task_updated_body">Tarea actualizada</string>
 </resources>

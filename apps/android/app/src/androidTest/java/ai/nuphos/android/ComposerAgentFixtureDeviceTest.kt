@@ -107,7 +107,7 @@ class ComposerAgentFixtureDeviceTest {
         assertSendStayed()
     }
 
-    @Test fun runtimeControlsStayAboveInputWithoutMovingSend() {
+    @Test fun runtimeControlsStayBelowExpandedInputWithoutMovingSend() {
         val name = "A very long Agent name that must leave Send visible"
         val selection = RuntimeSelections.Selection("fixture-account", "fixture-team")
         selection.saveCatalog(listOf(AgentRuntime("fixture-agent", "codex", name, "active", "local")))
@@ -123,20 +123,27 @@ class ComposerAgentFixtureDeviceTest {
             val chip = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
             val send = compose.onNodeWithContentDescription("Send").fetchSemanticsNode().boundsInRoot
             val input = compose.onNodeWithContentDescription("Ask Nuphos anything").fetchSemanticsNode().boundsInRoot
-            assertTrue("Runtime control belongs above the input", chip.bottom <= input.top)
-            assertTrue("Send remains below the runtime control", send.top >= chip.bottom)
+            assertTrue("Runtime control sits to the left of Send", chip.right <= send.left + 1f)
+            assertTrue("Runtime controls leave the full editor line clear", chip.top >= input.bottom)
         }
         compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithTag("composer-settings").assertDoesNotExist()
+        val collapsedWidth = bounds("Ask Nuphos anything").width
         compose.onNodeWithContentDescription("Photos").assertDoesNotExist()
         compose.onNodeWithContentDescription("Send").assertIsDisplayed()
         compose.onNodeWithContentDescription("Voice input").assertIsDisplayed()
         compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
+        compose.onNodeWithTag("composer-attach").performClick()
         compose.onNodeWithContentDescription("Photos").assertIsDisplayed()
         compose.onNodeWithContentDescription("Files").assertIsDisplayed()
         compose.onNodeWithContentDescription("Paste").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
         checkRow()
         val send = compose.onNodeWithContentDescription("Send").fetchSemanticsNode().boundsInRoot
         val composer = compose.onNodeWithContentDescription("Ask Nuphos anything").fetchSemanticsNode().boundsInRoot
+        assertTrue("Expanded input gets the full line", composer.width > collapsedWidth)
         assertTrue("Send must remain at the right edge", send.right >= composer.right - 12f)
         openRuntimeRow().performClick()
         assertEquals(1, choices)
@@ -156,6 +163,7 @@ class ComposerAgentFixtureDeviceTest {
         compose.onNodeWithText("5h: 57% left", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { quota.value = null }
+        compose.onNodeWithContentDescription("Ask Nuphos anything").performClick()
         openRuntimeRow().performClick()
         compose.onNodeWithText("Usage unavailable").assertIsDisplayed()
         compose.onNodeWithText("Done").performClick()

@@ -1,5 +1,7 @@
 package ai.nuphos.android.voice
 
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.R
 import ai.nuphos.android.ui.theme.IosText
 import ai.nuphos.android.ui.theme.LocalChatCanvas
@@ -12,20 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,32 +43,34 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
-/** The mic beside the field, an iOS `micButton` (ChatComposerBar.swift:393-409): 34, a 17 Lucide glyph in `Theme.body`. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VoiceMic(enabled: Boolean, taskComposer: Boolean, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(34.dp),
+        modifier = Modifier.size(44.dp),
+        shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
     ) {
         Icon(
             // iOS draws Lucide `mic` in every composer (ChatComposerBar.swift:412).
             painterResource(R.drawable.composer_lucide_mic),
             contentDescription = stringResource(R.string.shell_voice_input),
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
 
 /** One of the recording bar's 34 discs (ChatComposerBar.swift:412-460). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VoiceDisc(icon: Painter, taskComposer: Boolean, label: String, enabled: Boolean, container: Color, content: Color, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.size(34.dp),
-        shape = CircleShape,
+        shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = container,
             contentColor = content,
@@ -110,7 +111,7 @@ fun VoiceRecordingBar(input: VoiceInput, canSend: Boolean = false, taskComposer:
             input::cancel,
         )
         if (input.phase == VoiceInput.Phase.Transcribing || input.phase == VoiceInput.Phase.Checking) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = muted, strokeWidth = 2.dp)
+            M3eLoadingIndicator(size = 16.dp, color = muted)
             // iOS shows only the spinner while it checks access.
             if (input.phase == VoiceInput.Phase.Checking) Spacer(Modifier.weight(1f))
             else Text(stringResource(R.string.shell_voice_transcribing), Modifier.weight(1f), style = IosText.subheadline, color = muted)
@@ -174,7 +175,7 @@ fun VoiceSettingsField(services: VoiceServices) {
     }, label = { Text(stringResource(R.string.shell_voice_prompt)) }, modifier = Modifier.fillMaxWidth(),
         colors = androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
             unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-    if (prompt != DEFAULT_WHISPER_PROMPT) TextButton(onClick = {
+    if (prompt != DEFAULT_WHISPER_PROMPT) NuphosActionButton(onClick = {
         runCatching { services.settings.prompt = DEFAULT_WHISPER_PROMPT }.onSuccess { prompt = DEFAULT_WHISPER_PROMPT }
             .onFailure { error = saveFailed }
     }) { Text(stringResource(R.string.shell_voice_reset_prompt)) }

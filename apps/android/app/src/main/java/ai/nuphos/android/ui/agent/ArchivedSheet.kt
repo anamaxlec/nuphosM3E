@@ -1,5 +1,10 @@
 package ai.nuphos.android.ui.agent
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
@@ -114,15 +119,13 @@ internal fun ArchivedRow(onClick: () -> Unit, modifier: Modifier = Modifier, cen
 fun ArchivedSheet(onDismiss: () -> Unit, onOpen: (AgentConversation) -> Unit) {
     val store = LocalAgentStore.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pendingOpen by remember { mutableStateOf<AgentConversation?>(null) }
     LaunchedEffect(store, store.selectedTeam?.id) { store.loadArchived() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // iOS's large sheet starts right under the status bar, and a plain `.sheet` shows no grabber.
-        modifier = Modifier.statusBarsPadding(),
-        dragHandle = null,
-    ) {
+    NuphosFloatingSheet(
+        onDismissRequest = { pendingOpen?.let { row -> pendingOpen = null; onOpen(row) } ?: onDismiss() },
+        heightFraction = 0.94f,
+    ) { dismiss ->
+        val onDismiss = dismiss
         // Full height whatever the row count, as iOS presents it.
         Column(Modifier.fillMaxSize().testTag("archived-sheet")) {
             // `.navigationBarTitleDisplayMode(.inline)` in a sheet: the shared sheet header, with the title, 17 semibold,
@@ -131,7 +134,7 @@ fun ArchivedSheet(onDismiss: () -> Unit, onOpen: (AgentConversation) -> Unit) {
                 title = stringResource(R.string.agent_archived),
                 titleModifier = Modifier.testTag("archived-title"),
                 actions = {
-                    NuphosSheetTextAction(stringResource(R.string.done), { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
+                    NuphosSheetTextAction(stringResource(R.string.done), { onDismiss() },
                         Modifier.testTag("archived-done"), emphasized = true)
                 },
             )
@@ -142,7 +145,8 @@ fun ArchivedSheet(onDismiss: () -> Unit, onOpen: (AgentConversation) -> Unit) {
                     ArchivedConversationRow(row) {
                         // The chat reads its title from the row: the Tasks list does not hold archived rows.
                         store.session(row)
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onOpen(row) }
+                        pendingOpen = row
+                        onDismiss()
                     }
                     ArchivedDivider()
                 }

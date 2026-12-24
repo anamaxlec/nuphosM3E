@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.ui.components.NuphosIconButton
@@ -65,13 +66,12 @@ fun NewGroupChatSheet(onCreated: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
     LaunchedEffect(state) { state.load() }
-    // Gone mid-create, the chat it makes would open after some later sheet instead.
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden || !state.creating })
     // A grouped List: the cards on the canvas, as the Share sheet.
     val colors = GroupedColors(sheet = MaterialTheme.colorScheme.background, card = MaterialTheme.colorScheme.surface)
     CompositionLocalProvider(LocalGroupedColors provides colors) {
-        ModalBottomSheet(onDismissRequest = { if (!state.creating) onDismiss() }, sheetState = sheet, containerColor = colors.sheet) {
+        // Gone mid-create, the chat it makes would open after some later sheet instead.
+        NuphosFloatingSheet(onDismissRequest = { if (!state.creating) onDismiss() }, dismissOnBackPress = !state.creating, containerColor = colors.sheet) { dismiss ->
+            val onDismiss = dismiss
             Column(Modifier.fillMaxWidth().imePadding().testTag("new-group-sheet")) {
                 GroupedSheetBar(stringResource(R.string.chats_new_group_chat), "new-group", state.creating, onCancel = onDismiss) {
                     scope.launch { state.create()?.let(onCreated) }

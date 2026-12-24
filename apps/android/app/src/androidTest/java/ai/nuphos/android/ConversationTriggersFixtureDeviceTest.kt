@@ -129,10 +129,37 @@ class ConversationTriggersFixtureDeviceTest {
     private fun openTriggers(row: String = "trigger-row-digest") {
         compose.onNodeWithTag("conversation-trigger-entry").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle() // The rows exist while the sheet is still animating in.
+        compose.waitForIdle()
+        compose.onNodeWithTag("conversation-triggers-dialog").assertIsDisplayed()
     }
     private fun composerConfig() = compose.onNodeWithContentDescription("Ask Nuphos anything").fetchSemanticsNode().config
     private fun composerText() = composerConfig().getOrNull(SemanticsProperties.EditableText)?.text
+
+    @Test fun dismissReturnsToTheSameDraft() {
+        render()
+        compose.onNodeWithContentDescription("Ask Nuphos anything").performTextInput("Keep this draft")
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureTriggerMotion") == "true") {
+            compose.mainClock.autoAdvance = false
+            try {
+                compose.onNodeWithTag("conversation-trigger-entry").performClick()
+                val dir = java.io.File(compose.activity.getExternalFilesDir(null), "trigger-motion").apply { mkdirs() }
+                repeat(12) { frame ->
+                    compose.mainClock.advanceTimeBy(32)
+                    compose.waitForIdle()
+                    instrumentation.waitForIdleSync()
+                    val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    java.io.File(dir, "$frame.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                }
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+        } else openTriggers()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.done)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("conversation-triggers-dialog").fetchSemanticsNodes().isEmpty() }
+        Assert.assertEquals("Keep this draft", composerText())
+    }
 
     @Test fun switchTogglesWithoutOpeningTheRow() {
         render()

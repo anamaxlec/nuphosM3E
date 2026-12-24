@@ -18,14 +18,14 @@ object NuphosRadius {
 }
 
 /**
- * Single corner-radius scale for [NuphosTheme], replacing the oversized 28dp/48dp Material 3
- * Expressive defaults so cards, buttons, and sheets match iOS `Theme.Radius`. Pill-shaped badges
- * and search fields should use [androidx.compose.foundation.shape.CircleShape] explicitly.
+ * Material 3 Expressive corner ladder: 8 / 10 / 14 / 20 / 32. The top of the scale is deliberately
+ * rounder, as M3E's large radii are its visible signature: `extraLarge` (32dp) is the composer
+ * capsule and modal surfaces. Pill-shaped badges and search fields use CircleShape explicitly.
  */
 val NuphosShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = NuphosRadius.button,
     medium = NuphosRadius.card,
-    large = NuphosRadius.card,
-    extraLarge = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )

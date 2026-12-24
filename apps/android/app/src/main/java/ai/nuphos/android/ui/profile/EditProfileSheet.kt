@@ -1,5 +1,9 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
 import android.content.Context
@@ -23,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import ai.nuphos.android.model.NuphosUser
 import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.components.NuphosAvatar
-import ai.nuphos.android.ui.theme.NuphosRadius
+import ai.nuphos.android.ui.components.NuphosTextField
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,9 +64,9 @@ fun EditProfileSheet(user: NuphosUser, onDismiss: () -> Unit) {
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) setAvatar(uri) }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background, dragHandle = null) {
+    NuphosFloatingSheet(onDismissRequest = { if (!busy) onDismiss() }, dismissOnBackPress = !busy,
+        containerColor = MaterialTheme.colorScheme.background) { dismiss ->
+        val onDismiss = dismiss
         EditProfileForm(current, busy, error, onDismiss = onDismiss,
             onChoosePhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             onRemovePhoto = { setAvatar(null) }, onSave = { newName, newUsername, _ ->
@@ -105,13 +109,13 @@ internal fun EditProfileForm(user: NuphosUser, busy: Boolean, error: String?,
             Text(stringResource(R.string.profile_edit_section), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NuphosAvatar(user, size = 56.dp)
-                TextButton(onClick = onChoosePhoto, enabled = !busy) {
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onChoosePhoto, enabled = !busy) {
                     Text(if (user.avatar == null) stringResource(R.string.profile_edit_choose_photo) else stringResource(R.string.profile_edit_change_photo))
                 }
-                if (user.avatar != null) TextButton(onClick = onRemovePhoto, enabled = !busy) { Text(stringResource(R.string.profile_edit_remove_photo)) }
+                if (user.avatar != null) NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = onRemovePhoto, enabled = !busy) { Text(stringResource(R.string.profile_edit_remove_photo)) }
             }
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.profile_name)) }, enabled = !busy, shape = NuphosRadius.button, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(username, { username = it }, label = { Text(stringResource(R.string.profile_username)) }, enabled = !busy, shape = NuphosRadius.button, modifier = Modifier.fillMaxWidth())
+            NuphosTextField(name, { name = it }, label = stringResource(R.string.profile_name), enabled = !busy, modifier = Modifier.fillMaxWidth())
+            NuphosTextField(username, { username = it }, label = stringResource(R.string.profile_username), enabled = !busy, modifier = Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

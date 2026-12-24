@@ -1,7 +1,13 @@
 package ai.nuphos.android.ui.vault
 
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
+import ai.nuphos.android.ui.components.NuphosTextField
 import ai.nuphos.android.R
 import ai.nuphos.android.data.NuphosApi
 import ai.nuphos.android.data.VaultApi
@@ -282,6 +288,7 @@ private fun copySensitive(context: Context, value: String) {
     }, CLIPBOARD_SECONDS * 1000)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VaultContent(
     snapshot: Snapshot?,
@@ -310,9 +317,9 @@ private fun VaultContent(
         when {
             failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.vault_load_failed), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.profile_retry)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onRetry) { Text(stringResource(R.string.profile_retry)) }
             }
-            snapshot == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+            snapshot == null -> M3eLoadingIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
             else -> {
                 val mine = snapshot.devices.firstOrNull { it.id == me?.deviceId }
                 if (mine == null) {
@@ -320,34 +327,57 @@ private fun VaultContent(
                         stringResource(if (secure) R.string.vault_set_up_body else R.string.vault_needs_lock),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(onClick = onSetUp, enabled = secure && !busy) { Text(stringResource(R.string.vault_set_up)) }
+                    NuphosActionButton(
+                        tone = ActionTone.Primary,
+                        onClick = onSetUp,
+                        enabled = secure && !busy,
+                        modifier = Modifier.heightIn(min = 52.dp),
+                    ) { Text(stringResource(R.string.vault_set_up)) }
                 }
                 if (snapshot.devices.isNotEmpty()) {
                     Text(stringResource(R.string.vault_devices), style = MaterialTheme.typography.titleSmall)
-                    Card {
-                        snapshot.devices.forEachIndexed { index, device ->
-                            if (index > 0) HorizontalDivider()
-                            DeviceRow(device, publicKey = if (device.id == me?.deviceId) me.publicKey else device.publicKey, mine = device.id == me?.deviceId, canApprove = mine?.enrolled == true, enabled = !busy,
-                                onApprove = { onApprove(device) }, onRemove = { onRemove(device) })
-                        }
-                    }
+                    M3eSegmentedItems(
+                        snapshot.devices.map { device ->
+                            {
+                                DeviceRow(
+                                    device,
+                                    publicKey = if (device.id == me?.deviceId) me.publicKey else device.publicKey,
+                                    mine = device.id == me?.deviceId,
+                                    canApprove = mine?.enrolled == true,
+                                    enabled = !busy,
+                                    onApprove = { onApprove(device) },
+                                    onRemove = { onRemove(device) },
+                                )
+                            }
+                        },
+                    )
                 }
                 when {
                     mine?.enrolled == true -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.vault_items), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            TextButton(onClick = onAdd, enabled = !busy) { Text(stringResource(R.string.vault_add)) }
+                            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onAdd, enabled = !busy) { Text(stringResource(R.string.vault_add)) }
                         }
                         if (snapshot.items.isEmpty()) {
                             Text(stringResource(R.string.vault_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else Card {
-                            snapshot.items.forEachIndexed { index, item ->
-                                if (index > 0) HorizontalDivider()
-                                ItemRow(item, snapshot.devices, openable = me?.deviceId in item.deviceIds, value = valueOf(item.name),
-                                    shown = revealed == item.name, enabled = !busy,
-                                    onShow = { onShow(item.name) }, onCopy = { onCopy(item.name) }, onEdit = { onEdit(item.name) }, onDelete = { onDelete(item.name) })
-                            }
-                        }
+                        } else M3eSegmentedItems(
+                            snapshot.items.map { item ->
+                                {
+                                    ItemRow(
+                                        item,
+                                        snapshot.devices,
+                                        openable = me?.deviceId in item.deviceIds,
+                                        value = valueOf(item.name),
+                                        shown = revealed == item.name,
+                                        enabled = !busy,
+                                        onShow = { onShow(item.name) },
+                                        onCopy = { onCopy(item.name) },
+                                        onEdit = { onEdit(item.name) },
+                                        onDelete = { onDelete(item.name) },
+                                    )
+                                }
+                            },
+                        )
                     }
                     mine != null -> Text(stringResource(R.string.vault_waiting_note), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -376,11 +406,12 @@ private fun DeviceRow(device: VaultDevice, publicKey: String, mine: Boolean, can
             Text(fingerprintOf(publicKey), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!device.enrolled) Text(stringResource(R.string.vault_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
-        if (!device.enrolled && canApprove && !mine) TextButton(onClick = onApprove, enabled = enabled) { Text(stringResource(R.string.vault_approve)) }
-        TextButton(onClick = onRemove, enabled = enabled) { Text(stringResource(R.string.vault_remove), color = MaterialTheme.colorScheme.error) }
+        if (!device.enrolled && canApprove && !mine) NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onApprove, enabled = enabled) { Text(stringResource(R.string.vault_approve)) }
+        NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = onRemove, enabled = enabled) { Text(stringResource(R.string.vault_remove)) }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ItemRow(
     item: VaultItemSummary,
@@ -402,14 +433,13 @@ private fun ItemRow(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (shown && value != null) Text(value, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (openable) TextButton(onClick = onShow, enabled = enabled) { Text(stringResource(if (shown) R.string.vault_hide else R.string.vault_show)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (openable) NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onShow, enabled = enabled) { Text(stringResource(if (shown) R.string.vault_hide else R.string.vault_show)) }
             if (shown) {
-                TextButton(onClick = onCopy) { Text(stringResource(R.string.vault_copy)) }
-                TextButton(onClick = onEdit, enabled = enabled) { Text(stringResource(R.string.vault_edit)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onCopy) { Text(stringResource(R.string.vault_copy)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = onEdit, enabled = enabled) { Text(stringResource(R.string.vault_edit)) }
             }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDelete, enabled = enabled) { Text(stringResource(R.string.vault_delete), color = MaterialTheme.colorScheme.error) }
+            NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = onDelete, enabled = enabled) { Text(stringResource(R.string.vault_delete)) }
         }
     }
 }
@@ -424,26 +454,31 @@ private fun DraftDialog(draft: Draft, busy: Boolean, onChange: (Draft) -> Unit, 
         title = { Text(stringResource(if (draft.seen == null) R.string.vault_add else R.string.vault_edit)) },
         text = {
             SecureWindow()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (draft.seen == null) {
-                    OutlinedTextField(
-                        draft.name, { onChange(draft.copy(name = it)) }, singleLine = true,
-                        label = { Text(stringResource(R.string.vault_name)) },
+                    NuphosTextField(
+                        value = draft.name,
+                        onValueChange = { onChange(draft.copy(name = it)) },
+                        singleLine = true,
+                        label = stringResource(R.string.vault_name),
                         isError = draft.name.isNotEmpty() && !nameOk,
-                        supportingText = { Text(stringResource(R.string.vault_name_rules)) },
+                        supportingText = stringResource(R.string.vault_name_rules),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else Text(draft.name, style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(
-                    draft.value, { onChange(draft.copy(value = it)) },
-                    label = { Text(stringResource(R.string.vault_value)) },
+                NuphosTextField(
+                    value = draft.value,
+                    onValueChange = { onChange(draft.copy(value = it)) },
+                    label = stringResource(R.string.vault_value),
+                    singleLine = false,
                     isError = tooLong,
-                    supportingText = if (tooLong) ({ Text(stringResource(R.string.vault_too_large)) }) else null,
+                    supportingText = if (tooLong) stringResource(R.string.vault_too_large) else null,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.heightIn(min = 96.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
                 )
-                TextButton(onClick = { visible = !visible }) { Text(stringResource(if (visible) R.string.vault_hide else R.string.vault_show)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = { visible = !visible }) { Text(stringResource(if (visible) R.string.vault_hide else R.string.vault_show)) }
             }
         },
         confirmButton = { NuphosDialogButton(onClick = onSave, enabled = nameOk && draft.value.isNotEmpty() && !tooLong && !busy) { Text(stringResource(R.string.vault_save)) } },

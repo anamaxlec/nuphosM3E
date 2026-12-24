@@ -184,14 +184,13 @@ internal fun ConversationLinkRow(lifted: LiftedLink, onLink: (String) -> Unit) {
     val title = lifted.label ?: row?.displayTitle ?: stringResource(R.string.chat_agent_fallback_title)
     val muted = LocalMuted.current
     val open = status != LinkStatus.Locked
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
-        Modifier.widthIn(min = 240.dp).fillMaxWidth().heightIn(min = 48.dp).clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+        Modifier.widthIn(min = 240.dp).fillMaxWidth().heightIn(min = 52.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             // A locked card opens too: the link's own check reads the viewer's teams again and says why not.
             .clickable(role = Role.Button) { onLink(lifted.link.url) }
-            .padding(12.dp).testTag("conversation-link-row:$id"),
+            .padding(horizontal = 14.dp, vertical = 12.dp).testTag("conversation-link-row:$id"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AgentAvatar(id, row?.agentRuntime, 28.dp, showBadge = false)
@@ -206,8 +205,7 @@ internal fun ConversationLinkRow(lifted: LiftedLink, onLink: (String) -> Unit) {
                 }
             }
         }
-        if (open) Icon(painterResource(R.drawable.chat_lucide_chevron_right), null, Modifier.size(14.dp), tint = muted)
-        else Icon(painterResource(R.drawable.bot_access_lock), null, Modifier.size(14.dp).testTag("conversation-link-lock"), tint = muted)
+        if (!open) Icon(painterResource(R.drawable.bot_access_lock), null, Modifier.size(14.dp).testTag("conversation-link-lock"), tint = muted)
     }
 }
 

@@ -1,13 +1,16 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.NuphosAlertDialog
 import ai.nuphos.android.ui.components.NuphosDialogButton
 import ai.nuphos.android.R
 import ai.nuphos.android.model.AgentConversation
+import ai.nuphos.android.model.BotSubtaskStatus
 import ai.nuphos.android.model.ChatFace
 import ai.nuphos.android.model.HistoryTime
 import ai.nuphos.android.model.NuphosUser
 import ai.nuphos.android.model.groupPhotoBytes
+import ai.nuphos.android.session.RuntimeObservation
 import ai.nuphos.android.ui.LocalAgentStore
 import ai.nuphos.android.ui.agent.dismissRowActionsOnOutsidePress
 import ai.nuphos.android.ui.components.AgentAvatar
@@ -19,16 +22,25 @@ import ai.nuphos.android.ui.theme.LocalMuted
 import ai.nuphos.android.ui.theme.RaisedDark
 import ai.nuphos.android.ui.theme.RaisedLight
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import ai.nuphos.android.ui.components.LocalNuphosChromeInsets
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,9 +57,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,6 +110,27 @@ internal fun ChatsPage(nav: NavHostController, selectedSessionId: String? = null
         }
     }
     val rows = store.listedBots
+    val historyRevision = store.historyRevision
+    val allConversations = store.conversations
+    val tasks = remember(allConversations, team) { BotSubtaskStatus.index(allConversations, team) }
+    var statusClock by remember(store) { mutableStateOf(RuntimeObservation.now()) }
+    LaunchedEffect(store, historyRevision, allConversations, statusClock) {
+        val now = RuntimeObservation.now()
+        val expiry = allConversations.asSequence().mapNotNull { store.historyObservation(it)?.runtime?.observedAt?.plus(12.0) }
+            .filter { it > now }.minOrNull()
+        if (expiry != null) {
+            delay(((expiry - now) * 1000).toLong() + 1)
+            statusClock = RuntimeObservation.now()
+        }
+    }
+    val statusNow = maxOf(statusClock, RuntimeObservation.now())
+    fun subtaskStatus(row: AgentConversation): BotSubtaskStatus = BotSubtaskStatus.of(
+        row = row,
+        tasks = tasks,
+        now = statusNow,
+        observationOf = store::historyObservation,
+        runtimeOf = store::agentRuntime,
+    )
     var pinRetry by remember(team, store.workspaceRevision) { mutableStateOf<Pair<AgentConversation, Boolean>?>(null) }
     fun pin(row: AgentConversation, pinned: Boolean) {
         pinRetry = row to pinned
@@ -180,7 +215,7 @@ internal fun ChatsPage(nav: NavHostController, selectedSessionId: String? = null
                 store.hasRuntimes == false -> RefreshableChatsState { ai.nuphos.android.ui.agent.FirstRuntimePrompt() }
                 showInitialLoading -> RefreshableChatsState {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = LocalMuted.current)
+                        M3eLoadingIndicator(size = 24.dp, color = LocalMuted.current)
                         Text(
                             stringResource(R.string.chats_loading),
                             style = IosText.subheadline,
@@ -212,6 +247,7 @@ internal fun ChatsPage(nav: NavHostController, selectedSessionId: String? = null
                             store.pins,
                             status = { pinStatus(it, store.bots + store.conversations) },
                             typing = { it.botTyping(store::typingIn) },
+                            subtasks = ::subtaskStatus,
                             enabled = !store.savingPins,
                             onOpen = { row ->
                                 if (row.isChannel) nav.navigate("channel/${android.net.Uri.encode(row.sessionId)}") { launchSingleTop = true }
@@ -220,25 +256,38 @@ internal fun ChatsPage(nav: NavHostController, selectedSessionId: String? = null
                             onUnpin = { pin(it, false) },
                         )
                     }
-                    items(rows, key = { it.sessionId }) { row ->
+                    itemsIndexed(rows, key = { _, it -> it.sessionId }) { index, row ->
                         // As iOS's `acted`: a Bot's chat acts on its Bot; a group chat has no Bot, so only Pin.
                         val bot = (if (row.isChannel) row.botId else row.sessionId)?.let(store::botRow)?.takeIf { it.isBot }
                         val rowActions = actions(bot)
                         val pinned = store.isPinned(row)
                         val pinLabel = pinActionLabel(row, pinned)
                         val archive = rowActions.firstOrNull { it.id == "archive" }
-                        BotRowSwipe(row.sessionId,
-                            leading = BotSwipeAction("pin", pinLabel, if (pinned) pinOff else pinOn, !store.savingPins) { pin(row, !pinned) },
-                            trailing = archive?.let { BotSwipeAction("archive", it.label, archiveIcon, it.enabled, invoke = it.invoke) },
-                            interactions = swipes,
-                            accessibilityActions = listOf<Pair<String, () -> Unit>>(pinLabel to { pin(row, !pinned) }) +
-                                rowActions.filter { it.enabled }.map { it.label to it.invoke }) {
-                            ChatRow(row, typing = row.botTyping(store::typingIn), selected = row.sessionId == selectedSessionId, opening = store.openingBotId == row.sessionId,
-                                pinned = pinned, pinEnabled = !store.savingPins, onPin = { pin(row, !pinned) }, actions = rowActions) {
-                                // A tap on any row first closes an open swipe, as on iOS.
-                                if (swipes.revealedId != null) swipes.dismiss()
-                                else if (row.isChannel) nav.navigate("channel/${android.net.Uri.encode(row.sessionId)}") { launchSingleTop = true }
-                                else openBot(row.sessionId)
+                        val segmentShape = segmentedChatShape(index = index, count = rows.size)
+                        Box(
+                            Modifier
+                                .padding(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = if (index == 0) 4.dp else 2.dp,
+                                    bottom = if (index == rows.lastIndex) 8.dp else 0.dp,
+                                )
+                                .clip(segmentShape),
+                        ) {
+                            BotRowSwipe(row.sessionId,
+                                leading = BotSwipeAction("pin", pinLabel, if (pinned) pinOff else pinOn, !store.savingPins) { pin(row, !pinned) },
+                                trailing = archive?.let { BotSwipeAction("archive", it.label, archiveIcon, it.enabled, invoke = it.invoke) },
+                                interactions = swipes,
+                                accessibilityActions = listOf<Pair<String, () -> Unit>>(pinLabel to { pin(row, !pinned) }) +
+                                    rowActions.filter { it.enabled }.map { it.label to it.invoke }) {
+                                ChatRow(row, typing = row.botTyping(store::typingIn), selected = row.sessionId == selectedSessionId, opening = store.openingBotId == row.sessionId,
+                                    pinned = pinned, pinEnabled = !store.savingPins, onPin = { pin(row, !pinned) }, actions = rowActions,
+                                    subtasks = subtaskStatus(row), shape = segmentShape) {
+                                    // A tap on any row first closes an open swipe, as on iOS.
+                                    if (swipes.revealedId != null) swipes.dismiss()
+                                    else if (row.isChannel) nav.navigate("channel/${android.net.Uri.encode(row.sessionId)}") { launchSingleTop = true }
+                                    else openBot(row.sessionId)
+                                }
                             }
                         }
                     }
@@ -264,11 +313,25 @@ private fun RefreshableChatsState(content: @Composable () -> Unit) {
     }
 }
 
+internal fun segmentedChatShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 24.dp
+    val inner = 4.dp
+    return when {
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == count - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+    }
+}
+
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun ChatRow(chat: AgentConversation, typing: Boolean, selected: Boolean, opening: Boolean,
     pinned: Boolean, pinEnabled: Boolean, onPin: () -> Unit,
-    actions: List<ai.nuphos.android.ui.agent.ConversationRowAction> = emptyList(), onOpen: () -> Unit) {
+    actions: List<ai.nuphos.android.ui.agent.ConversationRowAction> = emptyList(),
+    subtasks: BotSubtaskStatus = BotSubtaskStatus.None,
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    onOpen: () -> Unit) {
     val unread = chat.isChannel && chat.hasUnreadPosts()
     val title = if (chat.isChannel) chat.displayTitleForChat else chat.displayTitle
     val preview = chat.previewLine
@@ -276,14 +339,23 @@ internal fun ChatRow(chat: AgentConversation, typing: Boolean, selected: Boolean
     val typingLabel = stringResource(R.string.chats_is_typing, title)
     val unreadLabel = stringResource(R.string.chats_unread_posts)
     val openingLabel = stringResource(R.string.chats_opening)
+    val subtasksRunningDesc = if (subtasks.runningCount > 0) {
+        pluralStringResource(R.plurals.chats_subtasks_running_desc, subtasks.runningCount, subtasks.runningCount)
+    } else null
+    val subtasksWaitingDesc = if (subtasks.waitingCount > 0) {
+        pluralStringResource(R.plurals.chats_subtasks_waiting_desc, subtasks.waitingCount, subtasks.waitingCount)
+    } else null
     val heading = MaterialTheme.colorScheme.onSurface
     val muted = LocalMuted.current
-    val stamp = heading.copy(alpha = 0.28f)
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val rowBackground = if (selected) muted.copy(alpha = 0.12f).compositeOver(surfaceColor) else surfaceColor
+    val stamp = heading.copy(alpha = 0.42f)
+    val cardColor = MaterialTheme.colorScheme.surfaceContainer
+    val rowBackground = if (selected) muted.copy(alpha = 0.14f).compositeOver(cardColor) else cardColor
     val disc = if (LocalDarkTheme.current) RaisedDark else RaisedLight
-    Box { BotPreviewMenu(expanded = menu, onDismissRequest = { menu = false }) {
-        BotConversationPreview(chat)
+    Box { BotPreviewMenu(
+        expanded = menu,
+        onDismissRequest = { menu = false },
+        preview = { BotConversationPreview(chat) },
+    ) {
         PinAction(chat, pinned, pinEnabled) { menu = false; onPin() }
         actions.forEach { action ->
             NuphosMenuItem(text = action.label, leadingIcon = { Icon(action.icon, null, tint = it) }, enabled = action.enabled,
@@ -291,57 +363,81 @@ internal fun ChatRow(chat: AgentConversation, typing: Boolean, selected: Boolean
                 onClick = { menu = false; action.invoke() })
         }
     }
-    // Laid out as iOS's ListRow (ConversationRow.swift): a 26dp state gutter, a 45dp avatar, 13dp to
-    // the text, the title line over a preview that always holds two lines, 12dp above and 14.5dp below.
+    // M3E segmented card row: surfaceContainer, 24dp outer / 4dp inner corners, 64dp min height, no chevron.
     Row(
         Modifier.fillMaxWidth()
-            .background(rowBackground)
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .background(rowBackground, shape)
             .combinedClickable(enabled = !opening, onClick = onOpen,
                 onLongClick = { menu = true }, onLongClickLabel = stringResource(R.string.chats_more_actions))
             .testTag("chat-row:${chat.sessionId}").semantics {
-                contentDescription = listOfNotNull(title, if (typing) typingLabel else preview, unreadLabel.takeIf { unread }, openingLabel.takeIf { opening }).joinToString(", ")
+                contentDescription = listOfNotNull(
+                    title,
+                    subtasksRunningDesc,
+                    subtasksWaitingDesc,
+                    if (typing) typingLabel else preview,
+                    unreadLabel.takeIf { unread },
+                    openingLabel.takeIf { opening },
+                ).joinToString(", ")
             }
-            // The chevron's glyph ends 16dp from the edge, as on iOS: its icon box carries 7dp of its own.
-            .padding(top = 12.dp, bottom = 14.5.dp, end = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Held open when empty, so a state never moves the row.
-        Box(Modifier.width(RowGutter), contentAlignment = Alignment.Center) {
-            if (unread) Box(Modifier.size(10.7.dp).clip(CircleShape).background(heading).testTag("chat-unread"))
-        }
         // Every Bot sits on a raised disc with a hairline ring, beneath the art and its runtime badge;
-        // a group's faces keep their cluster.
+        // a group's faces keep their cluster. Unread dot badges cleanly on the avatar's leading edge.
         val group = (chat.faces?.size ?: 0) >= 2
-        val ring = heading.copy(alpha = 0.12f)
-        Box(Modifier.size(RowAvatar).then(if (group) Modifier else Modifier.drawBehind {
-            drawCircle(disc)
-            drawCircle(ring, radius = size.minDimension / 2 - 0.5f, style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
-        }).testTag("chat-avatar"), contentAlignment = Alignment.Center) {
-            if (chat.isChannel) ChatIcon(chat.faces.orEmpty(), title, RowAvatar, chat.groupPhoto)
-            else AgentAvatar(chat.sessionId, chat.agentRuntime, RowAvatar)
+        val ring = heading.copy(alpha = 0.10f)
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.size(RowAvatar).then(if (group) Modifier else Modifier.drawBehind {
+                drawCircle(disc)
+                drawCircle(ring, radius = size.minDimension / 2 - 0.5f, style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+            }).testTag("chat-avatar"), contentAlignment = Alignment.Center) {
+                if (chat.isChannel) ChatIcon(chat.faces.orEmpty(), title, RowAvatar, chat.groupPhoto)
+                else AgentAvatar(chat.sessionId, chat.agentRuntime, RowAvatar)
+            }
+            if (unread) Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiary)
+                    .testTag("chat-unread"),
+            )
         }
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).testTag("chat-title"), style = IosText.headline, color = heading,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        title,
+                        Modifier.weight(1f, fill = false).testTag("chat-title"),
+                        style = IosText.headline,
+                        color = heading,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    BotSubtaskStatusPill(status = subtasks, sessionId = chat.sessionId)
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(HistoryTime.stamp(chat.lastActiveAt), Modifier.testTag("chat-stamp:${chat.sessionId}"),
                     style = IosText.footnote.copy(fontFeatureSettings = "tnum"), color = stamp, maxLines = 1)
-                // The time and the chevron share the name's line, 11.2dp apart as on iOS: the icon box adds 7dp.
-                Box(Modifier.padding(start = 4.dp).size(20.dp), contentAlignment = Alignment.Center) {
-                    if (opening) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = stamp)
-                    else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp).testTag("chat-chevron"), tint = stamp)
+                if (opening) {
+                    Spacer(Modifier.width(6.dp))
+                    M3eLoadingIndicator(size = 12.dp, color = stamp)
                 }
             }
-            // Two lines always held (even when empty or short), matching iOS `lineLimit(2, reservesSpace: true)`
-            // so every row keeps one uniform pitch. As iMessage does, typing dots stand in for the post (#4508).
-            Box(Modifier.fillMaxWidth().padding(end = 7.dp).testTag("chat-preview:${chat.sessionId}")) {
-                Text(if (typing) "" else preview.orEmpty(), style = IosText.subheadline.copy(lineHeight = 22.sp),
-                    color = heading.copy(alpha = 0.52f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().testTag("chat-preview:${chat.sessionId}")) {
+                Text(if (typing) "" else preview.orEmpty(), style = IosText.subheadline.copy(lineHeight = 20.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (typing) {
                     Box(Modifier.height(20.dp), contentAlignment = Alignment.CenterStart) {
-                        TypingDots(size = 5.dp)
+                        // 1dp in, so the first dot's edge lines up with the glyph edge of the preview text it replaces.
+                        TypingDots(Modifier.padding(start = 1.dp), size = 5.dp)
                     }
                 }
             }
@@ -397,4 +493,86 @@ internal fun ChatIcon(faces: List<ChatFace>, title: String, size: Dp, groupPhoto
 private fun Face(face: ChatFace, size: Dp, showBadge: Boolean = true) {
     if (face.agent != null) AgentAvatar(face.id, face.agent.provider, size, showBadge)
     else NuphosAvatar(NuphosUser(id = face.id, name = face.name, avatarURL = face.avatarURL.orEmpty()), size)
+}
+
+/**
+ * Compact M3E expressive pill beside a Bot's name showing active background subtasks dispatched
+ * under that Bot, smoothly blooming in/out via [MaterialTheme.motionScheme].
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BotSubtaskStatusPill(status: BotSubtaskStatus, sessionId: String) {
+    val motion = MaterialTheme.motionScheme
+    var lastActive by remember(sessionId) { mutableStateOf(status) }
+    if (status.hasActive) lastActive = status
+    AnimatedVisibility(
+        visible = status.hasActive,
+        enter = fadeIn(motion.fastEffectsSpec()) +
+            expandHorizontally(motion.fastSpatialSpec()) +
+            scaleIn(motion.fastSpatialSpec(), initialScale = 0.85f),
+        exit = fadeOut(motion.fastEffectsSpec()) +
+            shrinkHorizontally(motion.fastSpatialSpec()) +
+            scaleOut(motion.fastSpatialSpec(), targetScale = 0.85f),
+        label = "bot-subtask-pill-$sessionId",
+    ) {
+        val shown = lastActive
+        val label = when {
+            shown.runningCount > 0 && shown.waitingCount > 0 ->
+                stringResource(R.string.chats_subtasks_running_waiting, shown.runningCount, shown.waitingCount)
+            shown.runningCount > 0 ->
+                stringResource(R.string.chats_subtasks_running, shown.runningCount)
+            else ->
+                stringResource(R.string.chats_subtasks_waiting, shown.waitingCount)
+        }
+        val containerColor = MaterialTheme.colorScheme.tertiaryContainer
+        val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        Surface(
+            modifier = Modifier.testTag("chat-subtasks:$sessionId"),
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(22.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (shown.runningCount > 0) {
+                    M3eLoadingIndicator(size = 12.dp, color = contentColor)
+                } else {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary),
+                    )
+                }
+                AnimatedContent(
+                    targetState = label,
+                    transitionSpec = {
+                        fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "bot-subtask-label-$sessionId",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }

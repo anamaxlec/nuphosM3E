@@ -1,5 +1,8 @@
 package ai.nuphos.android.ui.inbox
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.R
 import ai.nuphos.android.session.BotQuestion
 import ai.nuphos.android.session.BotQuestions
@@ -37,7 +40,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -109,7 +111,7 @@ fun InboxPage(inbox: OpenQuestions?, nav: NavHostController, allowed: () -> Bool
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(failure, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                        Button(onClick = { scope.launch { inbox.refresh() } }) {
+                        NuphosActionButton(tone = ActionTone.Primary, onClick = { scope.launch { inbox.refresh() } }) {
                             Text(stringResource(R.string.shell_retry))
                         }
                     }
@@ -218,44 +220,49 @@ private fun InboxSource(question: BotQuestion, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun InboxRow(question: BotQuestion, first: Boolean, last: Boolean, failure: String?, onClick: () -> Unit) {
-    val radius = NuphosRadius.cardCorner
+    val outer = ai.nuphos.android.ui.components.M3eSegmentedDefaults.OuterRadius
+    val inner = ai.nuphos.android.ui.components.M3eSegmentedDefaults.InnerRadius
     val shape = RoundedCornerShape(
-        topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
-        bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp,
+        topStart = if (first) outer else inner, topEnd = if (first) outer else inner,
+        bottomStart = if (last) outer else inner, bottomEnd = if (last) outer else inner,
     )
-    val heading = MaterialTheme.colorScheme.primary
-    val faint = LocalMuted.current
-    val separator = heading.copy(alpha = 0.08f)
+    val heading = MaterialTheme.colorScheme.onSurface
+    val faint = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = InboxMetrics.margin).clip(shape).background(LocalChatCanvas.current)
-            .clickable(role = Role.Button, onClick = onClick).testTag("inbox-question"),
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                start = InboxMetrics.margin,
+                end = InboxMetrics.margin,
+                bottom = if (last) 0.dp else ai.nuphos.android.ui.components.M3eSegmentedDefaults.Gap,
+            )
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("inbox-question"),
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(min = InboxMetrics.rowHeight).padding(horizontal = InboxMetrics.inset),
-            verticalArrangement = Arrangement.Center) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val line = buildAnnotatedString {
                     withStyle(SpanStyle(color = heading)) { append(question.request.question) }
-                    // A Bot's group names the Task that asked after the question, as on Desktop.
                     if (question.sourceBot != null) withStyle(SpanStyle(color = faint)) { append(" · ${question.title}") }
                 }
                 Text(line, Modifier.weight(1f).testTag("inbox-question-text"), style = IosText.subheadline,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // `LucideIcon("chevron-right")` keeps its 16pt frame: the `.font` iOS sets does not size an image.
-                Icon(painterResource(R.drawable.chats_lucide_chevron_right), null,
-                    Modifier.size(16.dp).testTag("inbox-chevron"), tint = faint)
             }
             if (failure != null) Text(stringResource(R.string.chats_question_send_failed, failure),
-                Modifier.padding(bottom = 8.dp), style = IosText.footnote, color = MaterialTheme.colorScheme.error)
+                Modifier.padding(top = 4.dp), style = IosText.footnote, color = MaterialTheme.colorScheme.error)
         }
-        if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = InboxMetrics.inset)
-            .testTag("inbox-separator"), thickness = 0.5.dp, color = separator)
     }
 }
 
 /** iOS's `ProgressView().tint(Theme.muted)`. */
 @Composable
 private fun InboxLoading(modifier: Modifier) {
-    CircularProgressIndicator(modifier.testTag("inbox-loading"), color = LocalMuted.current)
+    M3eLoadingIndicator(modifier.testTag("inbox-loading"), color = LocalMuted.current)
 }
 
 /** iOS's empty Inbox: `PageEmptyState` with the Lucide inbox, the tab's own icon. */
@@ -293,12 +300,24 @@ private fun Snoozed(
         Text(stringResource(R.string.shell_inbox_snoozed), Modifier.padding(start = InboxMetrics.margin + 4.dp, end = InboxMetrics.margin, bottom = InboxMetrics.headerGap),
             style = IosText.footnote.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
         questions.forEachIndexed { index, question ->
+            val outer = ai.nuphos.android.ui.components.M3eSegmentedDefaults.OuterRadius
+            val inner = ai.nuphos.android.ui.components.M3eSegmentedDefaults.InnerRadius
             val shape = RoundedCornerShape(
-                topStart = if (index == 0) radius else 0.dp, topEnd = if (index == 0) radius else 0.dp,
-                bottomStart = if (index == questions.lastIndex) radius else 0.dp, bottomEnd = if (index == questions.lastIndex) radius else 0.dp,
+                topStart = if (index == 0) outer else inner, topEnd = if (index == 0) outer else inner,
+                bottomStart = if (index == questions.lastIndex) outer else inner, bottomEnd = if (index == questions.lastIndex) outer else inner,
             )
-            Box(Modifier.fillMaxWidth().padding(horizontal = InboxMetrics.margin).clip(shape).background(LocalChatCanvas.current)) {
-                Column(Modifier.fillMaxWidth().heightIn(min = InboxMetrics.rowHeight).padding(horizontal = InboxMetrics.inset),
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = InboxMetrics.margin,
+                        end = InboxMetrics.margin,
+                        bottom = if (index == questions.lastIndex) 0.dp else ai.nuphos.android.ui.components.M3eSegmentedDefaults.Gap,
+                    )
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(question.request.question, Modifier.weight(1f).testTag("inbox-snoozed-question"), style = IosText.subheadline,
@@ -316,8 +335,6 @@ private fun Snoozed(
                             style = IosText.footnote, color = MaterialTheme.colorScheme.error)
                     }
                 }
-                if (index != questions.lastIndex) HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = InboxMetrics.inset),
-                    thickness = 0.5.dp, color = heading.copy(alpha = 0.08f))
             }
         }
     }

@@ -1,8 +1,9 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import kotlinx.coroutines.CancellationException
 import ai.nuphos.android.R
-import ai.nuphos.android.ui.theme.IosColor
 import ai.nuphos.android.ui.theme.IosText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +20,10 @@ import ai.nuphos.android.model.ChatPart
 import ai.nuphos.android.session.BotQuestion
 import ai.nuphos.android.session.ChatSession
 import ai.nuphos.android.ui.LocalAgentStore
-import androidx.compose.material3.CircularProgressIndicator
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.NuphosTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -33,13 +37,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,7 @@ internal fun AskedSecretCard(question: BotQuestion, part: ChatPart.Tool) {
     val error = session.loadError
     when {
         error != null -> Text(error, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-        !session.loaded -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        !session.loaded -> M3eLoadingIndicator(size = 24.dp)
         else -> SecretCard(part, reply = null, session = session)
     }
 }
@@ -83,6 +84,7 @@ internal fun AskedSecretCard(question: BotQuestion, part: ChatPart.Tool) {
  * Only the file's path is sent as the reply. The value is held in plain
  * `remember` state, so it is never saved with the screen's state.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSession) {
     val request = part.secretRequest ?: return
@@ -138,12 +140,13 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
     val captionStyle = if (singleSecret) IosText.caption else MaterialTheme.typography.labelSmall
     val hairline = colors.onSurface.copy(alpha = 0.08f)
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (singleSecret) IosColor.raised else colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (singleSecret) hairline else colors.outlineVariant),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("secret-card:${part.toolCallId}"),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.Lock, null, Modifier.size(if (singleSecret) 12.dp else 16.dp), tint = colors.onSurfaceVariant)
                 if (request.site != null) {
@@ -167,7 +170,7 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val fieldShape = MaterialTheme.shapes.extraSmall
+                        val fieldShape = RoundedCornerShape(20.dp)
                         val fieldColor = if (blocked == null && !saving) colors.onSurface else colors.onSurfaceVariant
                         val fieldStyle = IosText.footnote.copy(fontFamily = FontFamily.Monospace)
                         BasicTextField(
@@ -178,7 +181,7 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             textStyle = fieldStyle.copy(color = fieldColor),
-                            cursorBrush = SolidColor(fieldColor),
+                            cursorBrush = SolidColor(colors.primary),
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.None,
                                 autoCorrectEnabled = false,
@@ -189,9 +192,10 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                             decorationBox = { input ->
                                 Box(
                                     Modifier.fillMaxWidth()
-                                        .background(colors.surface, fieldShape)
-                                        .border(1.dp, hairline, fieldShape)
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        .heightIn(min = 48.dp)
+                                        .background(colors.surfaceContainerHigh, fieldShape)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.CenterStart,
                                 ) {
                                     if (values[0].isEmpty()) {
                                         Text(
@@ -205,12 +209,12 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                                 }
                             },
                         )
-                        Button(
+                        NuphosActionButton(
+                            tone = ActionTone.Primary,
                             onClick = ::submit,
                             enabled = complete && !saving && blocked == null,
                             modifier = Modifier.widthIn(max = actionMaxWidth).heightIn(min = 48.dp),
-                            shape = MaterialTheme.shapes.small,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 stringResource(if (saving) R.string.composer_saving else R.string.composer_send_securely),
@@ -223,12 +227,12 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                 }
             } else {
                 fields.forEachIndexed { index, field ->
-                    OutlinedTextField(
+                    NuphosTextField(
                         value = values[index],
                         onValueChange = { new -> values = values.toMutableList().also { it[index] = new } },
                         enabled = blocked == null && !saving,
                         singleLine = true,
-                        label = { Text(field.label) },
+                        label = field.label,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                         visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
@@ -244,11 +248,16 @@ internal fun SecretCard(part: ChatPart.Tool, reply: String?, session: ChatSessio
                     )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Button(onClick = ::submit, enabled = complete && !saving && blocked == null) {
+                    NuphosActionButton(
+                        tone = ActionTone.Primary,
+                        onClick = ::submit,
+                        enabled = complete && !saving && blocked == null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(if (saving) stringResource(R.string.composer_saving) else stringResource(R.string.composer_send_securely))
                     }
                     // A mistyped ID number or date is costly, so a form's details can be checked before sending.
-                    TextButton(onClick = { revealed = !revealed }, modifier = Modifier.testTag("secret-reveal:${part.toolCallId}")) {
+                    NuphosActionButton(onClick = { revealed = !revealed }, modifier = Modifier.testTag("secret-reveal:${part.toolCallId}")) {
                         Text(stringResource(if (revealed) R.string.composer_secret_hide else R.string.composer_secret_reveal))
                     }
                 }

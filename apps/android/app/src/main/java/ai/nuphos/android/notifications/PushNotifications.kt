@@ -37,6 +37,12 @@ class PushNotifications(private val app: NuphosApplication) : Application.Activi
     @Volatile private var reading: LocalNotificationTarget? = null
     @Volatile private var unregistering: Job? = null
 
+    /** Whether any Activity of this process is currently started (foreground). */
+    val isForeground: Boolean get() = started > 0
+
+    /** The conversation/channel currently open and visible on screen, if any. */
+    val currentReading: LocalNotificationTarget? get() = reading
+
     init {
         // One answer for every entry point: a process a notification reply starts has the same
         // consent the app had, without waiting for a screen to restore the session.
@@ -68,6 +74,7 @@ class PushNotifications(private val app: NuphosApplication) : Application.Activi
         }
         app.localNotifications.clear(clearPending)
         app.localNotifications.clearComputerAlerts()
+        LocalPushMonitor.stop(app)
         if (FirebaseApp.getApps(app).isNotEmpty()) FirebaseMessaging.getInstance().isAutoInitEnabled = false
         if (oldLogin != null && oldRegistration != null) unregistering = scope.launch {
             mutex.withLock {
@@ -84,13 +91,19 @@ class PushNotifications(private val app: NuphosApplication) : Application.Activi
     fun sync(account: String?, token: String?, allowed: Boolean) {
         if (account == null || token == null || !allowed || !ai.nuphos.android.data.BackendOrigin.supportsCloudPush(ai.nuphos.android.data.BackendOrigin.forToken(token))) { reset(clearPending = account == null); return }
         val next = account to token
-        if (login == next) return
+        if (login == next) {
+            if (app.localPushEnabled && isForeground) LocalPushMonitor.sync(app)
+            return
+        }
         reset(clearPending = app.localNotifications.pending.value.value?.accountId != account)
         synchronized(bindingLock) {
             if (!ai.nuphos.android.session.AiAccess.allows(token)) return
             login = next
         }
-        if (FirebaseApp.getApps(app).isEmpty()) return
+        if (FirebaseApp.getApps(app).isEmpty()) {
+            LocalPushMonitor.sync(app)
+            return
+        }
         FirebaseMessaging.getInstance().isAutoInitEnabled = true
         requestToken()
     }

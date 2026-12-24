@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,62 +40,57 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The numbers [NuphosTextField] is built from, taken from the fields on iOS's login screen. */
+/**
+ * Material 3 Expressive tonal text field metrics: `20.dp` rounded corners, borderless soft
+ * `surfaceContainer` fill at rest, and a crisp `2.dp` focus/error ring.
+ */
 object NuphosTextFieldDefaults {
-    /** The field's height at least. */
-    val MinHeight: Dp = 52.dp
-    val HorizontalPadding: Dp = 16.dp
+    /** Expressive field height (`54.dp`). */
+    val MinHeight: Dp = 54.dp
+    val HorizontalPadding: Dp = 18.dp
     /** The space between the label and the field, and between the field and its supporting text. */
     val LabelSpacing: Dp = 8.dp
     val IconSpacing: Dp = 12.dp
-    /** The field's corner radius, a little rounder than a button's. */
-    val Shape = RoundedCornerShape(12.dp)
-    /**
-     * The width of the ring around the field. It marks the focused field (iOS has none; Android needs one to
-     * show where typing goes) and a field in error, whose ring is always shown.
-     */
-    val BorderWidth: Dp = 1.5.dp
+    /** High-radius M3E tonal field shape (`20.dp`). */
+    val Shape = RoundedCornerShape(20.dp)
+    /** Focus / error ring thickness; borderless at rest. */
+    val BorderWidth: Dp = 2.dp
 
     /** The label above the field: subheadline, medium weight. */
     val LabelStyle: TextStyle = IosText.subheadline.copy(fontWeight = FontWeight.Medium)
     val TextStyle: TextStyle = IosText.body
     val SupportingTextStyle: TextStyle = IosText.footnote
 
-    /** The field's fill: the surface a field sits on, sunken once it is disabled. */
+    /** Soft M3E tonal container fill (`surfaceContainer`), slightly lifted on focus. */
     @Composable
-    fun containerColor(enabled: Boolean): Color =
-        if (enabled) NuphosTheme.colors.sheet else NuphosTheme.colors.sunken
+    fun containerColor(enabled: Boolean, focused: Boolean = false): Color = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerLow
+        focused -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
 
     /** The text's color. */
     @Composable
     fun textColor(enabled: Boolean): Color =
-        if (enabled) NuphosTheme.colors.textPrimary else NuphosTheme.colors.textTertiary
+        if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
 
-    /** The ring's color, or null when the field has none: a field in error shows its ring all the time. */
+    /** Focus / error ring color, or null (borderless) at rest. */
     @Composable
     fun borderColor(focused: Boolean, isError: Boolean): Color? = when {
-        isError -> NuphosTheme.colors.danger
-        focused -> NuphosTheme.colors.actionPrimary
+        isError -> MaterialTheme.colorScheme.error
+        focused -> MaterialTheme.colorScheme.primary
         else -> null
     }
 
     /** The supporting text's color. */
     @Composable
     fun supportingColor(isError: Boolean): Color =
-        if (isError) NuphosTheme.colors.danger else NuphosTheme.colors.textTertiary
+        if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 /**
- * A single-line (or [singleLine] = false, multi-line) text field on the surface color, as the fields
- * on iOS's login screen: an optional [label] above, the field with its [placeholder], and optional
- * [supportingText] below, which turns red with [isError]. [leadingIcon] and [trailingIcon] get the muted
- * text color ([NuphosTheme.colors]'s `textTertiary`) to tint with, whatever the field's own text color.
- *
- * The field fills the width it is offered, so give it a `Modifier.width` to make it narrower. A field in
- * error tells a screen reader its [supportingText], or "Invalid input" when it has none.
- *
- * Label and supporting text are part of the field for a screen reader. Built on Compose foundation's
- * `BasicTextField` and [NuphosTheme] only.
+ * Pure Material 3 Expressive tonal text field: `20.dp` rounded corners, borderless soft
+ * `surfaceContainer` fill at rest, crisp `2.dp` `primary` focus ring (or `error` ring on error).
  */
 @Composable
 fun NuphosTextField(
@@ -108,6 +104,7 @@ fun NuphosTextField(
     supportingText: String? = null,
     isError: Boolean = false,
     singleLine: Boolean = true,
+    textStyle: TextStyle = NuphosTextFieldDefaults.TextStyle,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
@@ -120,35 +117,34 @@ fun NuphosTextField(
     val invalidInput = stringResource(R.string.nuphos_field_invalid_input)
     val textColor = NuphosTextFieldDefaults.textColor(enabled)
     val borderColor = NuphosTextFieldDefaults.borderColor(focused, isError)
+    val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val iconTint = MaterialTheme.colorScheme.onSurfaceVariant
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.semantics { if (isError) error(supportingText ?: invalidInput) },
         enabled = enabled,
         readOnly = readOnly,
-        textStyle = NuphosTextFieldDefaults.TextStyle.copy(color = textColor),
-        cursorBrush = SolidColor(NuphosTheme.colors.actionPrimary),
+        textStyle = textStyle.copy(color = textColor),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         singleLine = singleLine,
         visualTransformation = visualTransformation,
         interactionSource = source,
         decorationBox = { innerTextField ->
-            // The label and supporting text are drawn inside the decoration so they merge into the field's
-            // semantics, as they do in Material: a screen reader reads them with it, and a tap on the
-            // label focuses it.
             Column(verticalArrangement = Arrangement.spacedBy(NuphosTextFieldDefaults.LabelSpacing)) {
                 if (label != null) {
                     BasicText(
                         text = label,
-                        style = NuphosTextFieldDefaults.LabelStyle.copy(color = NuphosTheme.colors.textPrimary),
+                        style = NuphosTextFieldDefaults.LabelStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     )
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(NuphosTextFieldDefaults.Shape)
-                        .background(NuphosTextFieldDefaults.containerColor(enabled))
+                        .background(NuphosTextFieldDefaults.containerColor(enabled, focused))
                         .then(
                             if (borderColor != null) {
                                 Modifier.border(NuphosTextFieldDefaults.BorderWidth, borderColor, NuphosTextFieldDefaults.Shape)
@@ -157,21 +153,24 @@ fun NuphosTextField(
                             },
                         )
                         .defaultMinSize(minHeight = NuphosTextFieldDefaults.MinHeight)
-                        .padding(horizontal = NuphosTextFieldDefaults.HorizontalPadding),
+                        .padding(
+                            horizontal = NuphosTextFieldDefaults.HorizontalPadding,
+                            vertical = if (singleLine) 0.dp else 14.dp,
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(NuphosTextFieldDefaults.IconSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
                 ) {
-                    leadingIcon?.invoke(NuphosTheme.colors.textTertiary)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    leadingIcon?.invoke(iconTint)
+                    Box(Modifier.weight(1f), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
                         if (value.isEmpty() && placeholder != null) {
                             BasicText(
                                 text = placeholder,
-                                style = NuphosTextFieldDefaults.TextStyle.copy(color = NuphosTheme.colors.textTertiary),
+                                style = textStyle.copy(color = placeholderColor),
                             )
                         }
                         innerTextField()
                     }
-                    trailingIcon?.invoke(NuphosTheme.colors.textTertiary)
+                    trailingIcon?.invoke(iconTint)
                 }
                 if (supportingText != null) {
                     BasicText(

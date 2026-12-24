@@ -320,6 +320,34 @@ class MessageImagesFixtureDeviceTest {
         compose.onNodeWithText("synthetic-chart.png", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test fun fullSizeImagesRespectTransferScopeAndRetryAFailedRead() {
+        val session = java.util.UUID.randomUUID().toString()
+        val group = mutableStateOf("first")
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val first = image("First")
+        val second = image("Second")
+        compose.setContent {
+            val current = group.value
+            NuphosTheme {
+                MessageImagePager(listOf("same-file-id"), 0, cacheScope = "$session:$current", loader = { _, edge ->
+                    when {
+                        current == "first" -> MessageImageDecoder.decode(first, edge)
+                        attempts.incrementAndGet() == 1 -> null
+                        else -> MessageImageDecoder.decode(second, edge)
+                    }
+                }, onDismiss = {})
+            }
+        }
+        fun loaded(scope: String) = ai.nuphos.android.ui.chat.ChatMediaCache.getBitmap("$session:$scope:same-file-id@2048") != null
+        compose.waitUntil(5_000) { loaded("first") }
+        compose.runOnIdle { group.value = "second" }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) { loaded("second") }
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(2, attempts.get())
+    }
+
     @Test fun malformedUnsupportedAndEmptyImagesRemainDismissible() {
         val dark = mutableStateOf(false)
         compose.setContent { NuphosTheme(darkTheme = dark.value) { MessageImagePager(listOf("https://example.invalid/private.png"), 0, onDismiss = {}) } }

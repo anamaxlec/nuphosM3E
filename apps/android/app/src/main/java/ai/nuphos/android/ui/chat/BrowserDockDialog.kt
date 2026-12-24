@@ -1,5 +1,9 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.NuphosPlainIconButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.ui.components.NuphosCloseButton
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
@@ -259,12 +263,11 @@ internal fun BrowserDockDialog(
 
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val card = if (light) Color.White else MaterialTheme.colorScheme.surfaceContainerHigh
-    ModalBottomSheet(
+    NuphosFloatingSheet(
         onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (light) Color(0xFFF2F0ED) else MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = null,
-    ) {
+    ) { dismiss ->
+        val onClose = dismiss
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.94f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -274,9 +277,9 @@ internal fun BrowserDockDialog(
                 title = stringResource(R.string.chat_dock_browser_tabs),
                 leading = { NuphosCloseButton(onClick = onClose, contentDescription = stringResource(R.string.shell_close)) },
             )
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) M3eLinearProgress(Modifier.fillMaxWidth())
             if (error) {
-                TextButton(enabled = !busy, onClick = { scope.launch { runAction { refresh() } } }) {
+                NuphosActionButton(enabled = !busy, onClick = { scope.launch { runAction { refresh() } } }) {
                     Text(stringResource(R.string.shell_retry))
                 }
             }
@@ -301,14 +304,14 @@ internal fun BrowserDockDialog(
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            IconButton(enabled = !busy, modifier = Modifier.size(28.dp), onClick = { scope.launch { runAction { request("DELETE", tab.id); refresh() } } }) {
+                            NuphosPlainIconButton(enabled = !busy, modifier = Modifier.size(28.dp), onClick = { scope.launch { runAction { request("DELETE", tab.id); refresh() } } }) {
                                 Icon(painterResource(R.drawable.dock_lucide_x), stringResource(R.string.chat_dock_close_tab), Modifier.size(12.dp))
                             }
                         }
                     }
                 }
                 Surface(shape = RoundedCornerShape(percent = 50), color = card) {
-                    IconButton(onClick = { addressFocus.requestFocus() }, modifier = Modifier.size(40.dp)) {
+                    NuphosPlainIconButton(onClick = { addressFocus.requestFocus() }, modifier = Modifier.size(40.dp)) {
                         Icon(painterResource(R.drawable.dock_lucide_plus), stringResource(R.string.chat_dock_new_tab), Modifier.size(16.dp))
                     }
                 }

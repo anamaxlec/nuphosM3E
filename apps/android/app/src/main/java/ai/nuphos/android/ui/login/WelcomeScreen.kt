@@ -1,10 +1,10 @@
 package ai.nuphos.android.ui.login
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import android.app.LocaleManager
 import android.os.LocaleList
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -36,12 +36,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -114,6 +114,7 @@ import kotlin.math.sin
  * form directly ([SignedOutGate]). As iOS `SignedOutEntry`.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun SignedOutEntry() {
     val auth = LocalAuthSession.current
     var signingIn by rememberSaveable { mutableStateOf(false) }
@@ -122,7 +123,8 @@ fun SignedOutEntry() {
     val screen = if (!MobileOnboardingSwitch.enabled) SignedOutGate.Screen.SignIn(backToWelcome = false) else SignedOutGate.screen(
         onCloud = BackendOrigin.isCloud(auth.serverOrigin), anyServer = MobileOnboardingSwitch.anyServer,
         signingIn = signingIn || auth.state is AuthSession.State.SigningIn, failed = failed, addingAccount = auth.addingFrom != null)
-    AnimatedContent(screen, transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) }, label = "signed-out") { current ->
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(screen, transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) }, label = "signed-out") { current ->
         when (current) {
             is SignedOutGate.Screen.Welcome -> OnboardingWelcome(
                 onSignIn = { signingIn = true },
@@ -203,16 +205,21 @@ private fun Copy() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Actions(onSignIn: () -> Unit, onUseOwnServer: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // The page's fixed ink and paper, as the art stays light in dark mode.
-        Button(onClick = onSignIn, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Mist)) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // M3E full-pill primary CTA with spring press morph and 52dp comfortable height.
+        Button(
+            onClick = onSignIn,
+            shapes = ButtonDefaults.shapes(shape = CircleShape),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Mist),
+        ) {
             Text(stringResource(R.string.welcome_sign_in), fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
-        TextButton(onClick = onUseOwnServer, modifier = Modifier.heightIn(min = 44.dp)) {
-            Text(stringResource(R.string.welcome_own_server), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Ink.copy(alpha = 0.7f))
+        NuphosActionButton(onClick = onUseOwnServer, modifier = Modifier.heightIn(min = 44.dp)) {
+            Text(stringResource(R.string.welcome_own_server), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -232,13 +239,13 @@ private fun LanguageMenu() {
     val label = stringResource(R.string.welcome_language)
     var open by remember { mutableStateOf(false) }
     Box {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
-            TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = label },
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-                Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(languages.first { it.first == current }.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
+        NuphosActionButton(
+            onClick = { open = true },
+            modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = label },
+        ) {
+            Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(languages.first { it.first == current }.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         NuphosMenu(open, onDismissRequest = { open = false }) {
             languages.forEach { (code, name, tag) ->

@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.onboarding
 
+import ai.nuphos.android.ui.components.NuphosActionButton
 import ai.nuphos.android.R
 import ai.nuphos.android.data.AgentRuntime
 import ai.nuphos.android.data.AgentRuntimeApi
@@ -13,7 +14,10 @@ import ai.nuphos.android.session.RuntimeSelections
 import ai.nuphos.android.session.RuntimeSetupStore
 import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.agent.RuntimeSetupSheet
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
+import ai.nuphos.android.ui.components.M3eSegmentedItems
 import ai.nuphos.android.ui.components.RuntimeMark
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import ai.nuphos.android.ui.theme.IosColor
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -38,10 +42,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -202,16 +204,20 @@ internal fun ConnectAiPage(token: String, teamId: String, box: AgentRuntime, onL
                         val why = problem
                         if (!loaded && why != null) Problem(why, onRetry = { problem = null; retry++ }, onLeave = onLeave)
                         else if (!loaded) Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            M3eLoadingIndicator(size = 24.dp)
                         }
                         val signedInHere = if (deviceId != null) OnboardingAi.connectedProviders(runtimes, deviceId) else emptySet()
-                        OnboardingAi.providers.forEach { id ->
-                            ProviderRow(id, enabled = loaded && provider == null, connected = id in signedInHere) {
-                                if (id == "codex" && !chatGptGuideSeen) stage = AiStage.ChatGptGuide
-                                else { attempt++; provider = id }
-                            }
-                        }
-                        TextButton(onClick = { stage = AiStage.NoSubscription }, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.none")) {
+                        M3eSegmentedItems(
+                            OnboardingAi.providers.map { id ->
+                                {
+                                    ProviderRow(id, enabled = loaded && provider == null, connected = id in signedInHere) {
+                                        if (id == "codex" && !chatGptGuideSeen) stage = AiStage.ChatGptGuide
+                                        else { attempt++; provider = id }
+                                    }
+                                }
+                            },
+                        )
+                        NuphosActionButton(onClick = { stage = AiStage.NoSubscription }, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.none")) {
                             Text(stringResource(R.string.onboarding_ai_none), color = TourColors.muted, fontSize = 15.sp)
                         }
                     }
@@ -263,8 +269,8 @@ internal fun ConnectAiPage(token: String, teamId: String, box: AgentRuntime, onL
 private fun Problem(message: Int, onRetry: () -> Unit, onLeave: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("onboarding.ai.problem"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(message), color = TourColors.heading, fontSize = 15.sp)
-        TextButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.retry")) { Text(stringResource(R.string.onboarding_ai_retry)) }
-        TextButton(onClick = onLeave, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.leave")) {
+        NuphosActionButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.retry")) { Text(stringResource(R.string.onboarding_ai_retry)) }
+        NuphosActionButton(onClick = onLeave, modifier = Modifier.fillMaxWidth().testTag("onboarding.ai.leave")) {
             Text(stringResource(R.string.onboarding_ai_leave), color = TourColors.muted)
         }
     }
@@ -274,9 +280,9 @@ private fun Problem(message: Int, onRetry: () -> Unit, onLeave: () -> Unit) {
 private fun ProviderRow(provider: String, enabled: Boolean, connected: Boolean = false, onClick: () -> Unit) {
     val base = if (provider == "codex") stringResource(R.string.onboarding_ai_name_codex) else RuntimeIdentity.name(provider)
     val name = if (provider in NewRuntime.previews) stringResource(R.string.new_runtime_preview, base) else base
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp), color = TourColors.surface,
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("onboarding.ai.provider.$provider")) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             RuntimeMark(provider, 32.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -301,19 +307,26 @@ private fun Connected(runtime: AgentRuntime, onContinue: () -> Unit, onAnother: 
         RuntimeMark(runtime.provider, 64.dp)
         TourHeader(stringResource(R.string.onboarding_ai_connected_title, name), stringResource(R.string.onboarding_ai_connected_detail))
         PrimaryButton(stringResource(R.string.onboarding_ai_continue), onContinue, Modifier.testTag("onboarding.ai.continue"))
-        TextButton(onClick = onAnother) { Text(stringResource(R.string.onboarding_ai_connect_another), color = TourColors.muted) }
+        NuphosActionButton(onClick = onAnother) { Text(stringResource(R.string.onboarding_ai_connect_another)) }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoSubscription(onChatGpt: () -> Unit, onClaude: () -> Unit, onBack: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.testTag("onboarding.ai.nosub")) {
         TourHeader(stringResource(R.string.onboarding_ai_nosub_title), stringResource(R.string.onboarding_ai_nosub_detail))
         Spacer(Modifier.size(4.dp))
-        OutlinedButton(onClick = onChatGpt, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        NuphosActionButton(
+            onClick = onChatGpt,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
             RuntimeMark("codex", 22.dp); Spacer(Modifier.size(10.dp)); Text(stringResource(R.string.onboarding_ai_nosub_chatgpt))
         }
-        OutlinedButton(onClick = onClaude, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        NuphosActionButton(
+            onClick = onClaude,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
             RuntimeMark("claude-code", 22.dp); Spacer(Modifier.size(10.dp)); Text(stringResource(R.string.onboarding_ai_nosub_claude))
         }
         Text(stringResource(R.string.onboarding_ai_nosub_other), color = TourColors.muted, fontSize = 14.sp, lineHeight = 20.sp)
@@ -321,30 +334,36 @@ private fun NoSubscription(onChatGpt: () -> Unit, onClaude: () -> Unit, onBack: 
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChatGptGuide(onOpen: () -> Unit, onCopyNote: () -> Unit, onReady: () -> Unit, onBack: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.testTag("onboarding.ai.guide")) {
         TourHeader(stringResource(R.string.onboarding_ai_gpt_title), stringResource(R.string.onboarding_ai_gpt_detail))
-        listOf(R.string.onboarding_ai_gpt_step1, R.string.onboarding_ai_gpt_step2, R.string.onboarding_ai_gpt_step3).forEachIndexed { index, text ->
-            Surface(shape = RoundedCornerShape(12.dp), color = TourColors.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    Text("${index + 1}", color = TourColors.heading, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(stringResource(text), color = TourColors.body, fontSize = 15.sp, lineHeight = 21.sp)
+        M3eSegmentedItems(
+            listOf(R.string.onboarding_ai_gpt_step1, R.string.onboarding_ai_gpt_step2, R.string.onboarding_ai_gpt_step3).mapIndexed { index, text ->
+                {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                        Text("${index + 1}", color = TourColors.heading, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(text), color = TourColors.body, fontSize = 15.sp, lineHeight = 21.sp)
+                    }
                 }
-            }
-        }
-        Surface(shape = RoundedCornerShape(12.dp), color = TourColors.sunken, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            },
+        )
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.onboarding_ai_gpt_admin), color = TourColors.body, fontSize = 14.sp, lineHeight = 20.sp)
-                TextButton(onClick = { onCopyNote(); copied = true }) {
+                NuphosActionButton(onClick = { onCopyNote(); copied = true }) {
                     Text(stringResource(if (copied) R.string.onboarding_ai_gpt_admin_copied else R.string.onboarding_ai_gpt_admin_copy), color = TourColors.heading)
                 }
             }
         }
-        OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_ai_gpt_open)) }
+        NuphosActionButton(
+            onClick = onOpen,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) { Text(stringResource(R.string.onboarding_ai_gpt_open)) }
         PrimaryButton(stringResource(R.string.onboarding_ai_gpt_ready), onReady, Modifier.testTag("onboarding.ai.guide.ready"))
-        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onboarding_ai_nosub_back), color = TourColors.muted) }
+        NuphosActionButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onboarding_ai_nosub_back)) }
     }
 }
 
@@ -354,14 +373,14 @@ private fun PreparingOverlay(error: String?, busy: Boolean, onRetry: () -> Unit,
     Column(Modifier.fillMaxSize().background(TourColors.canvas).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         if (error == null || busy) {
-            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+            M3eLoadingIndicator(size = 32.dp)
             Spacer(Modifier.size(14.dp))
             Text(stringResource(R.string.onboarding_ai_preparing), color = TourColors.body, fontSize = 15.sp)
         } else {
             Text(error, color = MaterialTheme.colorScheme.error, fontSize = 15.sp)
             Spacer(Modifier.size(14.dp))
             PrimaryButton(stringResource(R.string.onboarding_ai_retry), onRetry)
-            TextButton(onClick = onBack) { Text(stringResource(R.string.onboarding_ai_nosub_back), color = TourColors.muted) }
+            NuphosActionButton(onClick = onBack) { Text(stringResource(R.string.onboarding_ai_nosub_back)) }
         }
     }
 }

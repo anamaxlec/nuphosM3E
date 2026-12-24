@@ -1,7 +1,12 @@
 package ai.nuphos.android.ui.workspace
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
+import ai.nuphos.android.ui.components.NuphosTextField
 import ai.nuphos.android.ui.components.outsetHorizontally
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
 import androidx.compose.foundation.layout.*
@@ -18,7 +23,7 @@ import ai.nuphos.android.ui.invitations.InvitationRows
 import androidx.compose.ui.res.stringResource
 import ai.nuphos.android.R
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WorkspaceSetupSheet(store: WorkspaceSetupStore, invitations: InvitationsStore? = null, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
@@ -31,7 +36,9 @@ fun WorkspaceSetupSheet(store: WorkspaceSetupStore, invitations: InvitationsStor
     }
     LaunchedEffect(invitations) { invitations?.refresh() }
     // Fully expanded, so Create is never left under the navigation bar of a half-open sheet.
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss) { dismiss ->
+        val onDismiss = dismiss
+
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NuphosSheetHeader(stringResource(R.string.shell_set_up_workspace), modifier = Modifier.outsetHorizontally(20.dp), actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) })
             Text(stringResource(R.string.shell_workspace_setup_body))
@@ -41,10 +48,21 @@ fun WorkspaceSetupSheet(store: WorkspaceSetupStore, invitations: InvitationsStor
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.message?.let { Text(it) }
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.shell_workspace_name)) },
-                enabled = !state.busy && !state.reviewRequired && !answering, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { store.create(name) }, enabled = !state.busy && !state.reviewRequired && !answering && WorkspaceSetupStore.isValidName(name)) {
+            if (state.busy) M3eLinearProgress(Modifier.fillMaxWidth())
+            NuphosTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = stringResource(R.string.shell_workspace_name),
+                enabled = !state.busy && !state.reviewRequired && !answering,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NuphosActionButton(
+                tone = ActionTone.Primary,
+                onClick = { store.create(name) },
+                enabled = !state.busy && !state.reviewRequired && !answering && WorkspaceSetupStore.isValidName(name),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
                 Text(stringResource(R.string.shell_create_workspace))
             }
             Text(stringResource(R.string.shell_workspaces_to_join), style = MaterialTheme.typography.titleMedium)
@@ -53,12 +71,18 @@ fun WorkspaceSetupSheet(store: WorkspaceSetupStore, invitations: InvitationsStor
             state.discoverable.forEach { team ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(team.name, Modifier.weight(1f).padding(end = 8.dp))
-                    OutlinedButton(onClick = { store.join(team.id) }, enabled = !state.busy && !state.reviewRequired && !answering) { Text(stringResource(R.string.shell_join_workspace, team.name)) }
+                    NuphosActionButton(
+                        onClick = { store.join(team.id) },
+                        enabled = !state.busy && !state.reviewRequired && !answering,
+                    ) { Text(stringResource(R.string.shell_join_workspace, team.name)) }
                 }
             }
-            OutlinedButton(onClick = { store.refresh() }, enabled = !state.busy && !answering) { Text(stringResource(R.string.shell_refresh_workspaces)) }
+            NuphosActionButton(
+                onClick = { store.refresh() },
+                enabled = !state.busy && !answering,
+            ) { Text(stringResource(R.string.shell_refresh_workspaces)) }
             WorkspaceReview(store)
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_close)) }
+            NuphosActionButton(onClick = onDismiss) { Text(stringResource(R.string.shell_close)) }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -68,6 +92,7 @@ fun WorkspaceSetupSheet(store: WorkspaceSetupStore, invitations: InvitationsStor
  * After a create or join whose result is unknown, the saved teams to pick from or confirm, since writes stay blocked
  * until one is reviewed. Shown only while [WorkspaceSetupState.reviewRequired]; shared by setup and Create team.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ColumnScope.WorkspaceReview(store: WorkspaceSetupStore) {
     val state = store.state
@@ -75,9 +100,12 @@ internal fun ColumnScope.WorkspaceReview(store: WorkspaceSetupStore) {
     Text(stringResource(R.string.shell_workspace_may_have_completed))
     Text(stringResource(R.string.shell_saved_workspaces), style = MaterialTheme.typography.titleMedium)
     state.memberships.forEach { team ->
-        TextButton(onClick = { store.reviewSaved(team.id) }, enabled = !state.busy && state.reconciled) { Text(stringResource(R.string.shell_use_workspace, team.name)) }
+        NuphosActionButton(onClick = { store.reviewSaved(team.id) }, enabled = !state.busy && state.reconciled) { Text(stringResource(R.string.shell_use_workspace, team.name)) }
     }
-    OutlinedButton(onClick = { store.confirmReviewed() }, enabled = !state.busy && state.reconciled) {
+    NuphosActionButton(
+        onClick = { store.confirmReviewed() },
+        enabled = !state.busy && state.reconciled,
+    ) {
         Text(stringResource(R.string.shell_reviewed_workspaces))
     }
 }

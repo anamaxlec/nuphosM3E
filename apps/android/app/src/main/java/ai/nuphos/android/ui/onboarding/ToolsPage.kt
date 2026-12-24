@@ -159,21 +159,24 @@ private fun Tools(shown: Int, motion: TourMotion, selected: List<String>, onTogg
 
 @Composable
 private fun Chip(tool: OnboardingConnectors.Tool, on: Boolean, logo: String, loader: coil3.ImageLoader, onToggle: () -> Unit) {
-    // Not animated: a chip that widens can wrap its row, and the rows must not slide over each other.
+    val scheme = MaterialTheme.colorScheme
+    val container = if (on) scheme.secondaryContainer else scheme.surfaceContainer
+    val labelColor = if (on) scheme.onSecondaryContainer else scheme.onSurface
+    // Borderless M3E tonal filter chip capsule.
     Row(
-        Modifier.height(38.dp).background(TourColors.surface, CircleShape)
-            .border(if (on) 1.5.dp else 1.dp, if (on) TourColors.heading else TourColors.muted.copy(alpha = 0.18f), CircleShape)
+        Modifier.height(40.dp)
             .clip(CircleShape)
+            .background(container, CircleShape)
             .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() })
             .semantics(mergeDescendants = true) { contentDescription = tool.title }
             .testTag("onboarding.tool.${tool.key}")
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(model = "file:///android_asset/connector-logos/$logo", imageLoader = loader, contentDescription = null,
             modifier = Modifier.size(18.dp))
-        Text(tool.title, color = TourColors.heading, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1)
-        if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = TourColors.heading, modifier = Modifier.size(14.dp))
+        Text(tool.title, color = labelColor, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1)
+        if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = labelColor, modifier = Modifier.size(15.dp))
     }
 }

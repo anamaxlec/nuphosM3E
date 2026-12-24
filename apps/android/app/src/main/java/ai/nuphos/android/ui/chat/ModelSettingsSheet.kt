@@ -1,7 +1,16 @@
 package ai.nuphos.android.ui.chat
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.NuphosActionButton
+import ai.nuphos.android.ui.components.M3eLinearProgress
 import ai.nuphos.android.ui.components.NuphosRadioButton
-import ai.nuphos.android.ui.components.NuphosIconButton
+import ai.nuphos.android.ui.components.M3eSegmentedItems
+import ai.nuphos.android.ui.components.M3eSectionHeader
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import ai.nuphos.android.ui.components.NuphosSheetHeader
 import ai.nuphos.android.ui.components.outsetHorizontally
 import ai.nuphos.android.ui.components.NuphosSheetTextAction
@@ -31,17 +40,19 @@ internal fun pendingModelSettingsNotice(store: ModelSettingsStore): String? = wh
 fun ModelSettingsSheet(store: ModelSettingsStore, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(store) { store.refresh() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NuphosFloatingSheet(onDismissRequest = onDismiss) { dismiss ->
+        val onDismiss = dismiss
+
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NuphosSheetHeader(stringResource(R.string.composer_model), modifier = Modifier.outsetHorizontally(24.dp), actions = { NuphosSheetTextAction(stringResource(R.string.done), onDismiss, emphasized = true) })
-            if (store.loading || store.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (store.loading || store.saving) M3eLinearProgress(Modifier.fillMaxWidth())
             if (store.pending.isNotEmpty()) {
                 Text(pendingModelSettingsNotice(store).orEmpty(), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = store::cancelPending, enabled = !store.saving) { Text(stringResource(R.string.composer_cancel_pending)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = store::cancelPending, enabled = !store.saving) { Text(stringResource(R.string.composer_cancel_pending)) }
             }
             store.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (store.error != null || store.config?.options.isNullOrEmpty()) {
-                TextButton(onClick = { scope.launch { store.refresh() } }, enabled = !store.loading && !store.saving) { Text(stringResource(R.string.try_again)) }
+                NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = { scope.launch { store.refresh() } }, enabled = !store.loading && !store.saving) { Text(stringResource(R.string.try_again)) }
             }
             when (store.config?.status) {
                 "offline" -> Text(stringResource(R.string.composer_runtime_offline))
@@ -49,19 +60,32 @@ fun ModelSettingsSheet(store: ModelSettingsStore, onDismiss: () -> Unit) {
                 "busy" -> if (store.pending.isEmpty()) Text(stringResource(R.string.composer_changes_after_reply))
             }
             store.config?.options?.forEach { option ->
-                Text(option.name, style = MaterialTheme.typography.titleSmall)
-                option.visibleChoices.forEach { choice ->
-                    val selected = (store.pending[option.id] ?: option.currentValue) == choice.value
-                    Surface(onClick = { scope.launch { store.select(option.id, choice.value) } }, enabled = store.canEdit, color = MaterialTheme.colorScheme.surface) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            NuphosRadioButton(selected = selected, onClick = null, enabled = store.canEdit)
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(choice.name)
-                                choice.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                M3eSectionHeader(option.name)
+                M3eSegmentedItems(
+                    modifier = Modifier.selectableGroup(),
+                    items = option.visibleChoices.map { choice ->
+                        {
+                            val selected = (store.pending[option.id] ?: option.currentValue) == choice.value
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .selectable(selected, enabled = store.canEdit, role = Role.RadioButton) {
+                                        scope.launch { store.select(option.id, choice.value) }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                NuphosRadioButton(selected, onClick = null, enabled = store.canEdit)
+                                Column(Modifier.weight(1f)) {
+                                    Text(choice.name, style = MaterialTheme.typography.bodyLarge)
+                                    choice.description?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }

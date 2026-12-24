@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import ai.nuphos.android.data.*
 import ai.nuphos.android.session.*
+import ai.nuphos.android.ui.agent.ResumeComputerAction
 import ai.nuphos.android.ui.agent.RuntimeInventory
 import ai.nuphos.android.ui.theme.NuphosTheme
 import org.junit.Assert.*
@@ -47,6 +48,7 @@ class RuntimesFixtureDeviceTest {
     private var boxDeleted = false
     private var failBoxDelete = false
     private var added: String? = null
+    private var resuming by mutableStateOf(false)
     /** The runtimes' quotas; the default is the Cloud runtime's Weekly window at 38%. */
     private var quotas: Map<String, RuntimeQuota>? = null
     private var cpu = 22.0
@@ -66,7 +68,8 @@ class RuntimesFixtureDeviceTest {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(LocalDensity.current.density, if (rtl) 2f else 1f)) {
                 RuntimeFixtureTheme(dark) { Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Box(Modifier.fillMaxSize()) { Box(if(rtl) Modifier.width(320.dp) else Modifier.fillMaxSize()) {
-                    RuntimeInventory(store, { details = it; detailClicks++ }, { added = it.device?.id }, deleteBox = {
+                    RuntimeInventory(store, { details = it; detailClicks++ }, { added = it.device?.id },
+                        resume = { ResumeComputerAction(resuming) { resuming = true } }, deleteBox = {
                         assertEquals("host", it.id)
                         if (failBoxDelete) throw RuntimeHttpFailure(409, null, "The computer is still pausing.")
                         boxDeleted = true
@@ -87,6 +90,19 @@ class RuntimesFixtureDeviceTest {
         listOfNotNull(context.getExternalFilesDir(null), InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File))
             .forEach { dir -> File(dir, file).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
+    @Test fun pausedComputerHasAnActionThatDisablesWhileResuming() {
+        startingState = "paused"
+        render()
+        compose.onNodeWithTag("runtime-inventory").performScrollToNode(hasTestTag("runtime-row-local"))
+        val action = compose.onNodeWithTag("resume-computer")
+        action.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
+        shot("runtime-resume.png")
+        action.performClick()
+        action.assertIsNotEnabled()
+        compose.runOnIdle { startingState = "connecting"; store.refresh() }
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("resume-computer").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun deletingOwnedBoxRefreshesList() {
         owner = true
         render()
@@ -156,8 +172,8 @@ class RuntimesFixtureDeviceTest {
         compose.onNodeWithText("15% left · resets in 2d 5h").assertIsDisplayed()
         compose.onNodeWithText("Sign in required").assertExists()
         shot("runtimes-quota-past-limit.png")
-        compose.onNodeWithTag("runtime-inventory").performScrollToNode(hasText("Synthetic Box"))
-        compose.onNode(meter("CPU usage", "97 percent used")).assertIsDisplayed()
+        compose.onNodeWithTag("runtime-inventory").performScrollToNode(meter("CPU usage", "97 percent used"))
+        compose.onNode(meter("CPU usage", "97 percent used")).performScrollTo().assertIsDisplayed()
         compose.onNode(meter("MEM usage", "87 percent used")).assertIsDisplayed()
         shot("runtimes-meters-warning.png")
     }

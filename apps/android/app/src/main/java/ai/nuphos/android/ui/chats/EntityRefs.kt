@@ -1,5 +1,6 @@
 package ai.nuphos.android.ui.chats
 
+import ai.nuphos.android.ui.components.NuphosFloatingSheet
 import ai.nuphos.android.ui.components.NuphosIconButton
 import ai.nuphos.android.ui.components.NuphosButton
 import ai.nuphos.android.ui.components.NuphosSheetHeader
@@ -208,7 +209,6 @@ internal fun EntityRow(entity: ResolvedEntity?, onOpen: ((ResolvedEntity) -> Uni
                             }
                         }
                     }
-                    if (open != null) Lucide(R.drawable.chat_lucide_chevron_right, 14.dp, muted)
                 }
             }
         }
@@ -241,13 +241,13 @@ private fun UnavailableRow() {
 internal fun EntityTray(refs: List<EntityRef>, entities: Map<EntityRef, ResolvedEntity>, onOpen: (ResolvedEntity) -> Unit) {
     var all by remember { mutableStateOf(false) }
     val more = refs.size - 3
-    val shape = NuphosRadius.card
+    val shape = RoundedCornerShape(20.dp)
     // One the viewer cannot see stands alone as a dashed outline.
     val lone = refs.size == 1 && entities[refs[0]]?.accessible == false
     Column(
         Modifier.widthIn(max = 380.dp).fillMaxWidth()
-            .then(if (lone) Modifier.dashed(IosColor.outline, NuphosRadius.cardCorner, 4f, 3f)
-                else Modifier.clip(shape).background(IosColor.raised).border(1.dp, IosColor.separator, shape)),
+            .then(if (lone) Modifier.dashed(IosColor.outline, 20.dp, 4f, 3f)
+                else Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)),
     ) {
         (if (more > 0) refs.take(3) else refs).forEachIndexed { index, ref -> EntityRow(entities[ref], onOpen, divided = index > 0) }
         if (more > 0) Text(
@@ -327,7 +327,7 @@ private fun EntityChip(entity: ResolvedEntity?, words: String, onLink: () -> Uni
         return
     }
     Row(
-        Modifier.fillMaxSize().clip(shape).background(IosColor.raised).border(1.dp, IosColor.separator, shape)
+        Modifier.fillMaxSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (entity?.opens == true) Modifier.clickable(onClick = onLink) else Modifier)
             .testTag("entity.chip.${entity?.ref?.id}")
             .padding(horizontal = 7.dp),
@@ -350,14 +350,11 @@ private fun EntityChip(entity: ResolvedEntity?, words: String, onLink: () -> Uni
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntitySheetFrame(title: String, onDismiss: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
+    NuphosFloatingSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = {
-            Box(Modifier.height(14.dp).wrapContentHeight(unbounded = true)) { BottomSheetDefaults.DragHandle(width = 36.dp, height = 5.dp) }
-        },
-    ) {
+    ) { dismiss ->
+        val onDismiss = dismiss
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             NuphosSheetHeader(title, modifier = Modifier.padding(bottom = 8.dp), actions = {
                 NuphosSheetTextAction(stringResource(R.string.done), onDismiss, Modifier.testTag("entity.sheet.done"), emphasized = true)
@@ -400,7 +397,7 @@ internal fun EntitySheet(entity: ResolvedEntity, token: String, teamId: String, 
                 onDismiss = { reason -> questions.dismiss(question, reason, scope); onDismiss() },
             )
         } else {
-            Box(Modifier.fillMaxWidth().clip(NuphosRadius.card).background(IosColor.raised).border(1.dp, IosColor.separator, NuphosRadius.card)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
                 EntityRow(entity)
             }
         }

@@ -1,5 +1,8 @@
 package ai.nuphos.android.ui.profile
 
+import ai.nuphos.android.ui.components.NuphosButtonDefaults
+import ai.nuphos.android.ui.components.ActionTone
+import ai.nuphos.android.ui.components.NuphosActionButton
 import android.content.Context
 import ai.nuphos.android.data.AccountApi
 import ai.nuphos.android.data.MfaSetup
@@ -10,8 +13,10 @@ import ai.nuphos.android.data.Passkeys
 import ai.nuphos.android.ui.LocalAuthSession
 import ai.nuphos.android.ui.MfaCodeDialog
 import ai.nuphos.android.ui.MfaCodeForm
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -60,7 +65,7 @@ object TwoFactorResume {
  * usually on this same phone, so setup opens it with the otpauth:// link (or
  * the key is typed in) rather than showing a QR code.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TwoFactorSheet(onDismiss: () -> Unit) {
     val auth = LocalAuthSession.current
@@ -91,71 +96,83 @@ fun TwoFactorSheet(onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when (val current = load) {
-                TwoFactorLoad.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+                TwoFactorLoad.Loading -> M3eLoadingIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
                 TwoFactorLoad.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.profile_two_factor_load_failed), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.profile_retry)) }
+                    NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.profile_retry)) }
                 }
-                TwoFactorLoad.SignInAgain -> Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TwoFactorLoad.SignInAgain -> Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.profile_two_factor_sign_in_again_title), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.profile_two_factor_sign_in_again_body),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { TwoFactorResume.request(context); onDismiss(); auth.signOut() }, modifier = Modifier.padding(top = 6.dp)) {
+                        NuphosActionButton(
+                            tone = ActionTone.Primary,
+                            onClick = { TwoFactorResume.request(context); onDismiss(); auth.signOut() },
+                            modifier = Modifier.padding(top = 6.dp).heightIn(min = 48.dp),
+                        ) {
                             Text(stringResource(R.string.profile_sign_out_and_sign_in_again))
                         }
                     }
                 }
-                is TwoFactorLoad.Ready -> Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                is TwoFactorLoad.Ready -> Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(if (current.status.enabled) stringResource(R.string.profile_two_factor_on) else stringResource(R.string.profile_two_factor_off), style = MaterialTheme.typography.titleMedium)
                         if (current.status.enabled) {
                             Text(pluralStringResource(R.plurals.profile_two_factor_recovery_codes_left, current.status.recoveryCodesRemaining, current.status.recoveryCodesRemaining),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { confirming = "codes" }) { Text(stringResource(R.string.profile_two_factor_new_recovery_codes)) }
-                                OutlinedButton(onClick = { confirming = "disable" }) { Text(stringResource(R.string.profile_two_factor_turn_off)) }
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NuphosActionButton(onClick = { confirming = "codes" }) { Text(stringResource(R.string.profile_two_factor_new_recovery_codes)) }
+                                NuphosActionButton(tone = ActionTone.Destructive, onClick = { confirming = "disable" }) { Text(stringResource(R.string.profile_two_factor_turn_off)) }
                             }
                             current.status.passkeys.forEach { passkey ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(passkey.name, Modifier.weight(1f))
-                                    TextButton(onClick = { removing = passkey }) {
-                                        Text(stringResource(R.string.profile_two_factor_remove), color = MaterialTheme.colorScheme.error)
+                                    NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, tone = ActionTone.Destructive, onClick = { removing = passkey }) {
+                                        Text(stringResource(R.string.profile_two_factor_remove))
                                     }
                                 }
                             }
                             if (activity != null) {
                                 // A session without a recent code is asked for one first (data/StepUp.kt).
-                                OutlinedButton(onClick = {
-                                    notice = null
-                                    scope.launch {
-                                        try {
-                                            val api = AccountApi(token)
-                                            api.addPasskey(Passkeys.create(activity, api.passkeyRegistrationOptions()), android.os.Build.MODEL)
-                                            refresh()
-                                        } catch (e: CancellationException) { throw e
-                                        } catch (_: androidx.credentials.exceptions.CreateCredentialCancellationException) {
-                                        } catch (e: Exception) { notice = e.message }
-                                    }
-                                }) { Text(stringResource(R.string.profile_two_factor_add_passkey)) }
+                                NuphosActionButton(
+                                    onClick = {
+                                        notice = null
+                                        scope.launch {
+                                            try {
+                                                val api = AccountApi(token)
+                                                api.addPasskey(Passkeys.create(activity, api.passkeyRegistrationOptions()), android.os.Build.MODEL)
+                                                refresh()
+                                            } catch (e: CancellationException) { throw e
+                                            } catch (_: androidx.credentials.exceptions.CreateCredentialCancellationException) {
+                                            } catch (e: Exception) { notice = e.message }
+                                        }
+                                    },
+                                ) { Text(stringResource(R.string.profile_two_factor_add_passkey)) }
                             }
                         } else {
-                            Button(onClick = {
-                                notice = null
-                                scope.launch {
-                                    try { load = TwoFactorLoad.Setup(AccountApi(token).startMfaSetup()) }
-                                    catch (e: CancellationException) { throw e }
-                                    catch (e: Exception) {
-                                        if (e.needsFreshSignIn()) load = TwoFactorLoad.SignInAgain else notice = e.message
+                            NuphosActionButton(
+                                tone = ActionTone.Primary,
+                                onClick = {
+                                    notice = null
+                                    scope.launch {
+                                        try { load = TwoFactorLoad.Setup(AccountApi(token).startMfaSetup()) }
+                                        catch (e: CancellationException) { throw e }
+                                        catch (e: Exception) {
+                                            if (e.needsFreshSignIn()) load = TwoFactorLoad.SignInAgain else notice = e.message
+                                        }
                                     }
-                                }
-                            }) { Text(stringResource(R.string.profile_two_factor_turn_on)) }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(stringResource(R.string.profile_two_factor_turn_on)) }
                         }
                     }
                 }
                 is TwoFactorLoad.Setup -> {
                     Text(stringResource(R.string.profile_two_factor_setup_step_add), style = MaterialTheme.typography.titleSmall)
-                    OutlinedButton(onClick = { runCatching { uri.openUri(current.setup.otpauthUrl) } }) {
+                    NuphosActionButton(
+                        onClick = { runCatching { uri.openUri(current.setup.otpauthUrl) } },
+                    ) {
                         Text(stringResource(R.string.profile_two_factor_open_authenticator))
                     }
                     Text(stringResource(R.string.profile_two_factor_enter_key), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -166,10 +183,10 @@ fun TwoFactorSheet(onDismiss: () -> Unit) {
                     MfaCodeForm(stringResource(R.string.profile_two_factor_turn_on), onSubmit = { code ->
                         load = TwoFactorLoad.Codes(AccountApi(token).confirmMfaSetup(code))
                     }, allowsRecovery = false)
-                    TextButton(onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.cancel)) }
+                    NuphosActionButton(contentPadding = NuphosButtonDefaults.CompactPadding, onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.cancel)) }
                 }
-                is TwoFactorLoad.Codes -> Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                is TwoFactorLoad.Codes -> Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.profile_two_factor_save_codes_title), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.profile_two_factor_save_codes_body),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -177,10 +194,15 @@ fun TwoFactorSheet(onDismiss: () -> Unit) {
                             Text(current.codes.joinToString("\n"), fontFamily = FontFamily.Monospace)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(current.codes.joinToString("\n"))) }) {
+                            NuphosActionButton(
+                                onClick = { clipboard.setText(AnnotatedString(current.codes.joinToString("\n"))) },
+                            ) {
                                 Text(stringResource(R.string.profile_two_factor_copy_codes))
                             }
-                            Button(onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.profile_two_factor_codes_saved)) }
+                            NuphosActionButton(
+                                tone = ActionTone.Primary,
+                                onClick = { scope.launch { refresh() } },
+                            ) { Text(stringResource(R.string.profile_two_factor_codes_saved)) }
                         }
                     }
                 }

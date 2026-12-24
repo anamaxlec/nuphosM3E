@@ -94,6 +94,7 @@ class ContentInputFixtureDeviceTest {
 
     private fun openFiles() {
         compose.onNodeWithContentDescription(inputDescription).performClick()
+        compose.onNodeWithTag("composer-attach").performClick()
         compose.onNodeWithContentDescription("Files").performClick()
         compose.waitUntil(10_000) { filesRequest != null }
     }
@@ -257,6 +258,7 @@ class ContentInputFixtureDeviceTest {
             android.content.Intent().setData(uri("clip.mp4"))), true)
         try {
             compose.onNodeWithContentDescription(inputDescription).performClick()
+            compose.onNodeWithTag("composer-attach").performClick()
             compose.onNodeWithContentDescription("Photos").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Remove").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Send").performClick()

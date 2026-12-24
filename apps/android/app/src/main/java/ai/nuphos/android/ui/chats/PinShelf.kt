@@ -2,7 +2,9 @@ package ai.nuphos.android.ui.chats
 
 import ai.nuphos.android.R
 import ai.nuphos.android.model.AgentConversation
+import ai.nuphos.android.model.BotSubtaskStatus
 import ai.nuphos.android.ui.components.AgentAvatar
+import ai.nuphos.android.ui.components.M3eLoadingIndicator
 import ai.nuphos.android.ui.components.anchoredPopupWidth
 import ai.nuphos.android.ui.components.rememberAnchoredPopupPosition
 import ai.nuphos.android.ui.theme.IosText
@@ -20,6 +22,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -36,6 +39,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +56,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
+import ai.nuphos.android.ui.components.NuphosMenuDefaults
 import ai.nuphos.android.ui.components.NuphosMenuItem
+import ai.nuphos.android.ui.components.NuphosMenuSurface
+import ai.nuphos.android.ui.components.nuphosMenuShadow
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 
 /** Exact iOS `PinShelf.swift` & `AgentPage.swift` pinned-shelf geometry (points -> dp). */
 internal object PinShelfMetrics {
@@ -137,22 +154,53 @@ internal fun PinAction(row: AgentConversation, pinned: Boolean, enabled: Boolean
         modifier = Modifier.testTag("pin-action:${row.sessionId}"), onClick = onClick)
 }
 
-/** Constrain both shelf and list previews to the list's horizontal inset. */
+/**
+ * Pure Material 3 Expressive Bot long-press preview menu:
+ * an elevated tonal preview card (`22.dp` radius) stacked cleanly `8.dp` above an M3E grouped
+ * menu card (`20.dp` radius), both carrying unclipped dual-layer shadows inside a `24.dp` popup
+ * breathing inset and expressive spring entrance.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun BotPreviewMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    if (!expanded) return
-    val position = rememberAnchoredPopupPosition()
-    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true)) {
-        Surface(
-            shape = NuphosRadius.card,
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
+internal fun BotPreviewMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    preview: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val visible = remember { MutableTransitionState(false) }
+    visible.targetState = expanded
+    if (!visible.currentState && !visible.targetState) return
+
+    val shadowInset = NuphosMenuDefaults.ShadowInset
+    val position = rememberAnchoredPopupPosition(gap = 6.dp, shadowInset = shadowInset)
+    val pillConfig = NuphosMenuDefaults.BotPreviewCard
+    val motion = MaterialTheme.motionScheme
+    Popup(
+        popupPositionProvider = position,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true, clippingEnabled = false),
+    ) {
+        AnimatedVisibility(
+            visibleState = visible,
+            enter = fadeIn(motion.fastEffectsSpec()) +
+                scaleIn(motion.fastSpatialSpec(), NuphosMenuDefaults.InitialScale),
+            exit = fadeOut(motion.fastEffectsSpec()) +
+                scaleOut(motion.fastSpatialSpec(), NuphosMenuDefaults.InitialScale),
+            label = "bot-preview-menu",
         ) {
-            Column(Modifier.width(anchoredPopupWidth(320.dp))
-                .verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
+            CompositionLocalProvider(ai.nuphos.android.ui.components.LocalNuphosMenuConfig provides pillConfig) {
+                Column(
+                    modifier = Modifier
+                        .padding(shadowInset)
+                        .width(anchoredPopupWidth(300.dp))
+                        .widthIn(min = pillConfig.minWidth),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    preview?.invoke()
+                    NuphosMenuSurface(modifier = Modifier.fillMaxWidth(), content = content)
+                }
+            }
         }
     }
 }
@@ -160,26 +208,47 @@ internal fun BotPreviewMenu(expanded: Boolean, onDismissRequest: () -> Unit, con
 /** A snapshot only: rendering a context preview never opens, polls or marks a chat read. */
 @Composable
 internal fun BotConversationPreview(row: AgentConversation) {
+    val isDark = LocalDarkTheme.current
     val title = if (row.isChannel) row.displayTitleForChat else row.displayTitle
     val heading = MaterialTheme.colorScheme.onSurface
     val muted = LocalMuted.current
-    Column(Modifier.fillMaxWidth().testTag("bot-conversation-preview")) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (row.isChannel) ChatIcon(row.faces.orEmpty(), title, 36.dp, row.groupPhoto)
-            else AgentAvatar(row.sessionId, row.agentRuntime, 36.dp)
-            Text(title, style = IosText.callout.copy(fontWeight = FontWeight.SemiBold), color = heading,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val message = row.previewLine?.takeIf { it.isNotBlank() }
-        Box(Modifier.padding(16.dp)) {
-            Text(message ?: stringResource(R.string.pins_no_messages),
-                if (message == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(muted.copy(alpha = 0.10f)).padding(16.dp),
-                style = IosText.callout, color = if (message == null) muted else heading,
-                maxLines = 8, overflow = TextOverflow.Ellipsis)
+    val cardColor = NuphosMenuDefaults.containerColor()
+    val rimColor = NuphosMenuDefaults.rimColor()
+    val corner = 22.dp
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nuphosMenuShadow(fillColor = cardColor, rimColor = rimColor, isDark = isDark, cornerRadius = corner)
+            .clip(shape)
+            .background(cardColor, shape)
+            .testTag("bot-conversation-preview"),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (row.isChannel) ChatIcon(row.faces.orEmpty(), title, 34.dp, row.groupPhoto)
+                else AgentAvatar(row.sessionId, row.agentRuntime, 34.dp)
+                Text(title, style = IosText.callout.copy(fontWeight = FontWeight.SemiBold), color = heading,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val message = row.previewLine?.takeIf { it.isNotBlank() }
+            Text(
+                message ?: stringResource(R.string.pins_no_messages),
+                modifier = if (message == null) Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
+                else Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                style = IosText.subheadline,
+                color = if (message == null) muted else heading,
+                maxLines = 8,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -201,9 +270,11 @@ internal fun PinShelf(
     onOpen: (AgentConversation) -> Unit,
     onUnpin: (AgentConversation) -> Unit,
     typing: (AgentConversation) -> Boolean,
+    subtasks: (AgentConversation) -> BotSubtaskStatus = { BotSubtaskStatus.None },
 ) {
     val tileStatuses = rows.map(status)
     val tileTyping = rows.map(typing)
+    val tileSubtasks = rows.map(subtasks)
     val faces = rows.indices.map { i -> shouldShowPinBubble(rows[i], tileTyping[i]) }
     val bubbleSlots = rows.indices.mapNotNull { i ->
         if (!faces[i]) null
@@ -246,6 +317,13 @@ internal fun PinShelf(
                         rows.forEachIndexed { i, row ->
                             val title = if (row.isChannel) row.displayTitleForChat else row.displayTitle
                             val label = tileStatuses[i]?.let { stringResource(it.label) }.orEmpty()
+                            val tileSubtask = tileSubtasks[i]
+                            val subtasksRunningDesc = if (tileSubtask.runningCount > 0) {
+                                pluralStringResource(R.plurals.chats_subtasks_running_desc, tileSubtask.runningCount, tileSubtask.runningCount)
+                            } else ""
+                            val subtasksWaitingDesc = if (tileSubtask.waitingCount > 0) {
+                                pluralStringResource(R.plurals.chats_subtasks_waiting_desc, tileSubtask.waitingCount, tileSubtask.waitingCount)
+                            } else ""
                             var menu by remember(row.sessionId) { mutableStateOf(false) }
                             Box {
                                 Column(
@@ -260,7 +338,7 @@ internal fun PinShelf(
                                         .padding(top = PinShelfMetrics.LANE.dp)
                                         .testTag("pinned-bot:${row.sessionId}")
                                         .semantics(mergeDescendants = true) {
-                                            contentDescription = listOf(title, label)
+                                            contentDescription = listOf(title, label, subtasksRunningDesc, subtasksWaitingDesc)
                                                 .filter { it.isNotBlank() }
                                                 .joinToString(", ")
                                         },
@@ -279,9 +357,13 @@ internal fun PinShelf(
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
                                     )
+                                    PinSubtaskStatusPill(status = tileSubtask, sessionId = row.sessionId)
                                 }
-                                BotPreviewMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    BotConversationPreview(row)
+                                BotPreviewMenu(
+                                    expanded = menu,
+                                    onDismissRequest = { menu = false },
+                                    preview = { BotConversationPreview(row) },
+                                ) {
                                     PinAction(row, pinned = true, enabled = enabled) { menu = false; onUnpin(row) }
                                 }
                             }
@@ -480,6 +562,85 @@ private fun PinBubble(
         bodyRect.set(bodyX, bodyTop, bodyX + bodyPlaceable.width, bodyBottom)
         layout(slotW, slotH) {
             bodyPlaceable.placeRelative(bodyX.roundToInt(), bodyTop.roundToInt())
+        }
+    }
+}
+
+/**
+ * Compact M3E live subtask pill beneath a pinned Bot's name inside the 76dp tile,
+ * surfacing background subtask activity without obscuring the avatar, runtime badge or PinBubble.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PinSubtaskStatusPill(status: BotSubtaskStatus, sessionId: String) {
+    val motion = MaterialTheme.motionScheme
+    var lastActive by remember(sessionId) { mutableStateOf(status) }
+    if (status.hasActive) lastActive = status
+    AnimatedVisibility(
+        visible = status.hasActive,
+        enter = fadeIn(motion.fastEffectsSpec()) +
+            expandVertically(motion.fastSpatialSpec()) +
+            scaleIn(motion.fastSpatialSpec(), initialScale = 0.85f),
+        exit = fadeOut(motion.fastEffectsSpec()) +
+            shrinkVertically(motion.fastSpatialSpec()) +
+            scaleOut(motion.fastSpatialSpec(), targetScale = 0.85f),
+        label = "pin-subtask-pill-$sessionId",
+    ) {
+        val shown = lastActive
+        val label = if (shown.runningCount > 0) {
+            stringResource(R.string.pins_subtasks_running, shown.runningCount)
+        } else {
+            stringResource(R.string.pins_subtasks_waiting, shown.waitingCount)
+        }
+        val containerColor = MaterialTheme.colorScheme.tertiaryContainer
+        val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        Surface(
+            modifier = Modifier.testTag("pin-subtasks:$sessionId"),
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(20.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (shown.runningCount > 0) {
+                    M3eLoadingIndicator(size = 11.dp, color = contentColor)
+                } else {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary),
+                    )
+                }
+                AnimatedContent(
+                    targetState = label,
+                    transitionSpec = {
+                        fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "pin-subtask-label-$sessionId",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
